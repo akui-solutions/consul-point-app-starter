@@ -87,6 +87,7 @@ export const appointmentsEs = {
     platformOnly: 'Esta acción funciona al abrir la aplicación dentro de la plataforma.',
     actionError: 'No se pudo guardar el cambio. Inténtalo de nuevo.',
     conflict: 'Otra persona cambió esta cita. La agenda se actualizó; revísala y vuelve a intentarlo.',
+    configError: 'No se pudo guardar por un problema de configuración de la aplicación. Avisa a quien la administra.',
     dismiss: 'Cerrar aviso',
   },
   message: {

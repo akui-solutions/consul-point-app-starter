@@ -5,12 +5,23 @@ export const SESSION_EXPIRED = 'SESSION_EXPIRED';
 
 export class ApiError extends Error {
   readonly status: number;
+  // Why the platform refused the request, when it says so: the status alone
+  // can mean different things (a 409 is a stale copy or a broken app model).
+  readonly code?: string;
 
-  constructor(status: number) {
+  constructor(status: number, code?: string) {
     super(`HTTP ${status}`);
     this.name = 'ApiError';
     this.status = status;
+    this.code = code;
   }
+}
+
+// The error of a failed response, with the platform's `code` if the body has one.
+export async function toApiError(response: Response): Promise<ApiError> {
+  const body: unknown = await response.json().catch(() => null);
+  const code = (body as { code?: unknown } | null)?.code;
+  return new ApiError(response.status, typeof code === 'string' ? code : undefined);
 }
 
 export const isSessionExpired = (error: unknown): boolean =>
@@ -51,7 +62,7 @@ export async function apiCall<T>(path: string, options: RequestInit = {}): Promi
   });
 
   if (!response.ok) {
-    throw new ApiError(response.status);
+    throw await toApiError(response);
   }
 
   return response.json() as Promise<T>;

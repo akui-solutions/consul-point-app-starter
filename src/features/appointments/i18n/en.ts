@@ -88,6 +88,7 @@ export const appointmentsEn: AppointmentsTranslations = {
     platformOnly: 'This action works when the application is open inside the platform.',
     actionError: 'The change could not be saved. Try again.',
     conflict: 'Someone else changed this appointment. The agenda was updated; review it and try again.',
+    configError: "Couldn't save because of a problem in the app's configuration. Let whoever manages it know.",
     dismiss: 'Dismiss notice',
   },
   message: {
