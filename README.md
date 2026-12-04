@@ -150,6 +150,14 @@ The base already follows them. Keep them in mind as you change it:
 - **No header or reload button of its own.** The platform already shows the app's name and the
   reload action.
 - **Every visible text exists in Spanish and English**, in the `i18n/` files.
+- **A `409` is not always a stale copy.** `isConflict` covers someone else saving first;
+  `isModelSchemaUnusable` covers a data model of the app with a broken schema. That one is a
+  configuration problem: say the change could not be saved, do not retry and do not show the
+  details to the user.
+- **Pack resources are looked up, not stored.** If the app came with folders, micro-agents or
+  data schemas from its catalog pack, `findPackResource(type, packResourceId?)` in
+  `src/services/packResources.ts` returns their current id, asked once per session. When it
+  returns `null`, let the user pick the resource instead.
 
 A workflow in `.github/workflows/ci.yml` runs lint, format check, tests and build on every pull
 request.

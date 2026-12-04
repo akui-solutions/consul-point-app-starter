@@ -1,5 +1,5 @@
 import { getConfig, IS_MOCK } from '@/config';
-import { ApiError, sessionFetch } from './api';
+import { ApiError, sessionFetch, toApiError } from './api';
 import { mockModelApi } from './mockApi';
 
 export interface BaseDoc {
@@ -24,7 +24,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...options,
     headers: { 'Content-Type': 'application/json', ...(options.headers ?? {}) },
   });
-  if (!res.ok) throw new ApiError(res.status);
+  if (!res.ok) throw await toApiError(res);
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
@@ -61,8 +61,18 @@ const realModelApi: ModelApi = {
 // the application's settings before the app can write to it (see MODELS.md).
 export const modelApi: ModelApi = IS_MOCK ? mockModelApi : realModelApi;
 
-// A save was based on a copy someone else changed in the meantime.
-export const isConflict = (error: unknown): boolean => error instanceof ApiError && error.status === 409;
+// One of the app's models has a schema the platform cannot use: a configuration
+// problem of the app, so retrying or reloading does not help. Its details are
+// for whoever configures the app, not for the person using it.
+export const MODEL_SCHEMA_UNUSABLE = 'MODEL_SCHEMA_UNUSABLE';
+
+export const isModelSchemaUnusable = (error: unknown): boolean =>
+  error instanceof ApiError && error.code === MODEL_SCHEMA_UNUSABLE;
+
+// A save was based on a copy someone else changed in the meantime. A broken
+// app model also answers 409, but it is not a stale copy.
+export const isConflict = (error: unknown): boolean =>
+  error instanceof ApiError && error.status === 409 && !isModelSchemaUnusable(error);
 
 const MAX_PAGES = 20;
 
