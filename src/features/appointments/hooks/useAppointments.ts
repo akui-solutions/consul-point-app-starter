@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { diffFields, logActivity, type ActivityChange } from '@/services/activityLog';
 import { isSessionExpired } from '@/services/api';
 import {
   isLastPage,
@@ -29,6 +30,19 @@ const MODEL = 'appointment';
 export const PAGE_SIZE = 25;
 
 export type AgendaLoadState = 'loading' | 'ready' | 'error' | 'expired';
+
+// The app's names for what happened to an appointment, in its history.
+export type AppointmentAction = 'CREATED' | 'UPDATED' | 'STATUS_CHANGED' | 'AGENT_REQUEST_BOOKED' | 'DELETED';
+
+// The fields the history shows. Never the name, the contact, the reason or
+// the notes: the log cannot be edited, and only a full purge removes
+// personal data from it.
+export const HISTORY_FIELDS = ['date', 'time', 'durationMinutes', 'status'] as const;
+
+function historyChanges(before: Partial<AppointmentRecord>, after: AppointmentRecord): ActivityChange[] | undefined {
+  const changes = diffFields<Partial<AppointmentRecord>>(before, after, [...HISTORY_FIELDS]);
+  return changes.length > 0 ? changes : undefined;
+}
 export type AgendaCounts = Record<StatusFilterValue, CountResult>;
 
 // "Upcoming" starts at the user's local midnight, so today's appointments stay
@@ -89,7 +103,17 @@ async function countAgenda(scope: AgendaScope, now: Date): Promise<AgendaCounts>
   return Object.fromEntries(values.map((status, index) => [status, results[index]])) as AgendaCounts;
 }
 
-export function useAppointments(enabled: boolean, scope: AgendaScope, status: StatusFilterValue) {
+interface AgendaOptions {
+  // Called when a change was saved but could not be written to its history.
+  onHistoryError?: () => void;
+}
+
+export function useAppointments(
+  enabled: boolean,
+  scope: AgendaScope,
+  status: StatusFilterValue,
+  { onHistoryError }: AgendaOptions = {}
+) {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [state, setState] = useState<AgendaLoadState>('loading');
   const [bookmark, setBookmark] = useState<string>();
@@ -98,6 +122,22 @@ export function useAppointments(enabled: boolean, scope: AgendaScope, status: St
   const [counts, setCounts] = useState<AgendaCounts | null>(null);
   // Whether the agenda holds anything at all, in any period.
   const [total, setTotal] = useState<CountResult | null>(null);
+
+  const historyError = useRef(onHistoryError);
+  historyError.current = onHistoryError;
+
+  // Written after the change is saved, never before: an entry cannot be taken
+  // back. The platform stamps who and when. A failure here does not undo the
+  // change, which is already saved: the screen only says so.
+  const logHistory = useCallback(
+    (recordId: string | undefined, action: AppointmentAction, changes?: ActivityChange[]) => {
+      if (!recordId) return;
+      logActivity({ recordId, modelName: MODEL, action, ...(changes ? { changes } : {}) }).catch(() =>
+        historyError.current?.()
+      );
+    },
+    []
+  );
 
   // Only the answer to the latest request is shown: switching period or
   // status while a page is on its way must not show the old one.
@@ -185,40 +225,52 @@ export function useAppointments(enabled: boolean, scope: AgendaScope, status: St
 
   const create = useCallback(
     async (draft: AppointmentDraft) => {
-      place(await modelApi.create<Appointment>(MODEL, withStartsAt(draft)));
+      const created = await modelApi.create<Appointment>(MODEL, withStartsAt(draft));
+      place(created);
+      logHistory(created._id, 'CREATED', historyChanges({}, created));
     },
-    [place]
+    [place, logHistory]
   );
 
   // saveChange applies the change on top of the latest version of the record;
   // on a conflict it reads it again and reapplies the change.
   const save = useCallback(
-    async (appointment: AppointmentRecord, change: (current: AppointmentRecord) => DocData<AppointmentRecord>) => {
+    async (
+      appointment: AppointmentRecord,
+      action: AppointmentAction,
+      change: (current: AppointmentRecord) => DocData<AppointmentRecord>
+    ) => {
+      // The version the change was finally applied to, for the history.
+      let base = appointment;
       try {
         // What is saved is complete: the form does not send an incomplete record.
-        const saved = await saveChange<AppointmentRecord>(MODEL, appointment, (current) =>
-          withStartsAt(change(current))
-        );
+        const saved = await saveChange<AppointmentRecord>(MODEL, appointment, (current) => {
+          base = current;
+          return withStartsAt(change(current));
+        });
         place(saved as Appointment);
+        logHistory(saved._id, action, historyChanges(base, saved));
       } catch (error) {
         refreshIfStale(error);
         throw error;
       }
     },
-    [place, refreshIfStale]
+    [place, refreshIfStale, logHistory]
   );
 
   const update = useCallback(
     (appointment: AppointmentRecord, draft: AppointmentDraft) => {
       const changes = changedFields(appointment, draft);
-      return save(appointment, (current) => ({ ...toData(current), ...changes }));
+      // A record without a status is one the agent created: this books it.
+      const action = appointment.status ? 'UPDATED' : 'AGENT_REQUEST_BOOKED';
+      return save(appointment, action, (current) => ({ ...toData(current), ...changes }));
     },
     [save]
   );
 
   const setStatus = useCallback(
     (appointment: Appointment, next: AppointmentStatus) =>
-      save(appointment, (current) => ({ ...toData(current), status: next })),
+      save(appointment, 'STATUS_CHANGED', (current) => ({ ...toData(current), status: next })),
     [save]
   );
 
@@ -228,12 +280,13 @@ export function useAppointments(enabled: boolean, scope: AgendaScope, status: St
         await modelApi.remove(MODEL, appointment._id!, appointment._rev!);
         setAppointments((current) => current.filter((item) => item._id !== appointment._id));
         void refreshCounts();
+        logHistory(appointment._id, 'DELETED');
       } catch (error) {
         refreshIfStale(error);
         throw error;
       }
     },
-    [refreshCounts, refreshIfStale]
+    [refreshCounts, refreshIfStale, logHistory]
   );
 
   return {

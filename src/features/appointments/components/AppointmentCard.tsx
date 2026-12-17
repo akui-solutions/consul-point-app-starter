@@ -2,6 +2,7 @@ import {
   ArrowCounterClockwiseIcon,
   CalendarPlusIcon,
   ChatTextIcon,
+  ClockCounterClockwiseIcon,
   PencilSimpleIcon,
   ProhibitIcon,
   TrashIcon,
@@ -30,6 +31,7 @@ interface AppointmentCardProps {
   onDelete: (appointment: Appointment) => void;
   onInsert: (appointment: Appointment) => void;
   onViewContact: (appointment: Appointment) => void;
+  onHistory: (appointment: Appointment) => void;
 }
 
 const SMALL_BUTTON =
@@ -52,6 +54,7 @@ export function AppointmentCard({
   onDelete,
   onInsert,
   onViewContact,
+  onHistory,
 }: AppointmentCardProps) {
   const t = useTranslation();
   const locale = useLocale();
@@ -89,6 +92,12 @@ export function AppointmentCard({
       href: calendarLink,
     });
   }
+  actions.push({
+    key: 'history',
+    label: t.history.open,
+    icon: <ClockCounterClockwiseIcon size={18} />,
+    onSelect: () => onHistory(appointment),
+  });
   actions.push({
     key: 'edit',
     label: t.card.edit,

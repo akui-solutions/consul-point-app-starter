@@ -1,5 +1,6 @@
 import { getConfig } from '@/config';
-import { buildMockAppointments, mockContacts } from './mockData';
+import { buildMockActivity, buildMockAppointments, mockContacts, mockUserName } from './mockData';
+import type { ActivityEntry, ActivityInput, ActivityPage } from './activityLog';
 import { MODEL_ERROR, ModelApiError } from './modelErrors';
 // Types only: modelApi.ts imports this file, so importing values from it here
 // would make a cycle that breaks whenever this file happens to load first.
@@ -18,9 +19,17 @@ function getStore(modelName: string): AnyDoc[] {
   return store;
 }
 
+let activity: ActivityEntry[] | null = null;
+
+function getActivity(): ActivityEntry[] {
+  activity ??= buildMockActivity(getConfig().language) as unknown as ActivityEntry[];
+  return activity;
+}
+
 // Lets each test start from the seed data.
 export function resetMockStores(): void {
   stores.clear();
+  activity = null;
 }
 
 const delay = <T>(value: T, ms = 350): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), ms));
@@ -198,5 +207,38 @@ export function mockFetchContacts() {
       identities: [{ type: 'EMAIL', value: contact.email }],
     })),
     400
+  );
+}
+
+// In-memory stand-in for the activity log. Like the platform, it stamps who
+// and when itself: the app only says what happened.
+export function mockLogActivity(entry: ActivityInput): Promise<ActivityEntry> {
+  const created: ActivityEntry = {
+    id: uid(),
+    modelName: entry.modelName,
+    recordId: entry.recordId,
+    action: entry.action,
+    changes: entry.changes ?? null,
+    actorUserId: 'demo-user',
+    actorName: mockUserName(getConfig().language),
+    createdAt: new Date().toISOString(),
+  };
+  getActivity().push(created);
+  return delay(structuredClone(created), 150);
+}
+
+export function mockListActivity(recordId: string, modelName: string, page = 1, limit = 20): Promise<ActivityPage> {
+  const entries = getActivity()
+    .filter((entry) => entry.recordId === recordId && entry.modelName === modelName)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const data = entries.slice((page - 1) * limit, page * limit);
+  return delay(
+    {
+      data: structuredClone(data),
+      total: entries.length,
+      page,
+      lastPage: Math.max(1, Math.ceil(entries.length / limit)),
+    },
+    300
   );
 }

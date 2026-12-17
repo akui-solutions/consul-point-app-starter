@@ -157,6 +157,23 @@ describe('Appointments', () => {
     expect(row.queryByText(/Detected by the agent/)).toBeNull();
   });
 
+  it("shows an appointment's history, newest first, with each change", async () => {
+    const row = await renderAgenda();
+
+    await userEvent.click(row.getByRole('button', { name: 'Confirm' }));
+    await row.findByText('Confirmed', {}, SLOW);
+    await userEvent.click(row.getByRole('button', { name: /More actions/ }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'View history' }));
+
+    const history = within(await screen.findByRole('dialog', { name: 'Appointment history' }));
+    const entries = await history.findAllByRole('listitem', {}, SLOW);
+    const text = entries.filter((item) => item.parentElement?.tagName === 'OL').map((item) => item.textContent);
+    // The demo user's name follows the demo data's language, not the screen's.
+    expect(text[0]).toMatch(/^(Demo User|Usuario Demo) changed the status.*Status: Pending → Confirmed$/);
+    expect(text[1]).toMatch(/^(Demo User|Usuario Demo) edited the appointment.*Time: 10:30 AM → 11:15 AM$/);
+    expect(text[2]).toMatch(/^Marta Gil Serrano booked the appointment/);
+  });
+
   it('asks before deleting', async () => {
     const row = await renderAgenda();
 

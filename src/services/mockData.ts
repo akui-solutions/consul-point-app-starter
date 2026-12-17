@@ -189,3 +189,58 @@ export function buildMockAppointments(language: string): Record<string, unknown>
   });
   return [...booked, buildAgentRequest(lang)];
 }
+
+// An invented colleague, so the demo history shows more than one person.
+const mockColleague = 'Marta Gil Serrano';
+
+interface MockActivitySeed {
+  recordId: string;
+  action: string;
+  daysAgo: number;
+  byColleague?: boolean;
+  changes?: { field: string; before?: string | number | null; after?: string | number | null }[];
+}
+
+// Some history for the demo appointments, oldest first. Ids match
+// buildMockAppointments. No personal data in `changes`, as in a real log.
+const activitySeeds: MockActivitySeed[] = [
+  {
+    recordId: 'appointment-1',
+    action: 'CREATED',
+    daysAgo: 13,
+    changes: [{ field: 'status', after: 'pending' }],
+  },
+  {
+    recordId: 'appointment-1',
+    action: 'STATUS_CHANGED',
+    daysAgo: 7,
+    byColleague: true,
+    changes: [{ field: 'status', before: 'pending', after: 'confirmed' }],
+  },
+  {
+    recordId: 'appointment-5',
+    action: 'CREATED',
+    daysAgo: 7,
+    byColleague: true,
+    changes: [{ field: 'status', after: 'pending' }],
+  },
+  {
+    recordId: 'appointment-5',
+    action: 'UPDATED',
+    daysAgo: 2,
+    changes: [{ field: 'time', before: '10:30', after: '11:15' }],
+  },
+];
+
+export function buildMockActivity(language: string): Record<string, unknown>[] {
+  return activitySeeds.map((seed, index) => ({
+    id: `activity-${index + 1}`,
+    modelName: 'appointment',
+    recordId: seed.recordId,
+    action: seed.action,
+    changes: seed.changes ?? null,
+    actorUserId: seed.byColleague ? 'demo-colleague' : 'demo-user',
+    actorName: seed.byColleague ? mockColleague : mockUserName(language),
+    createdAt: isoInstant(-seed.daysAgo),
+  }));
+}

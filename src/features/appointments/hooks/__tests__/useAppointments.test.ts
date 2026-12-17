@@ -41,7 +41,9 @@ type Handler = (path: string, init: Init) => Response | undefined;
 // and each test queues the answers to its writes.
 let queries: Response[];
 let writes: Response[];
+let logAnswer: () => Response;
 const handlers: Handler[] = [
+  (path) => (path.startsWith('/mini-app-runtime/activity') ? logAnswer() : undefined),
   (path) => (path.endsWith('/count') ? json(200, { count: 3, capped: false }) : undefined),
   (path) => (path.endsWith('/query') ? (queries.shift() ?? json(200, { docs: [] })) : undefined),
 ];
@@ -49,6 +51,7 @@ const handlers: Handler[] = [
 beforeEach(() => {
   queries = [json(200, { docs: [stored], bookmark: 'b1' })];
   writes = [];
+  logAnswer = () => json(201, { id: 'entry-1' });
   sessionFetch.mockReset();
   sessionFetch.mockImplementation((path: string, init: Init) =>
     Promise.resolve(handlers.map((handler) => handler(path, init)).find(Boolean) ?? writes.shift())
@@ -59,8 +62,12 @@ const callsTo = (suffix: string) => sessionFetch.mock.calls.filter(([path]) => (
 const bodyOf = (call: unknown[]) => JSON.parse((call[1] as RequestInit).body as string);
 const puts = () => sessionFetch.mock.calls.filter(([, init]) => (init as Init)?.method === 'PUT');
 
+const onHistoryError = vi.fn();
+const logged = () => callsTo('/mini-app-runtime/activity').map(bodyOf);
+
 async function renderLoaded(scope: AgendaScope = 'upcoming', status: StatusFilterValue = 'all') {
-  const hook = renderHook(() => useAppointments(true, scope, status));
+  onHistoryError.mockReset();
+  const hook = renderHook(() => useAppointments(true, scope, status, { onHistoryError }));
   await waitFor(() => expect(hook.result.current.state).toBe('ready'));
   await waitFor(() => expect(hook.result.current.counts).not.toBeNull());
   return hook;
@@ -227,5 +234,62 @@ describe('useAppointments: saving', () => {
 
     expect(error).toMatchObject({ status: 404 });
     await waitFor(() => expect(result.current.appointments).toEqual([]));
+  });
+});
+
+describe('useAppointments: history', () => {
+  it('logs a change after it is saved, with what changed and no personal data', async () => {
+    const { result } = await renderLoaded();
+    writes = [json(200, { ...stored, _rev: '2-b', time: '11:30', notes: 'Otra nota' })];
+
+    await act(() => result.current.update(stored, { ...toData(stored), time: '11:30', notes: 'Otra nota' }));
+
+    await waitFor(() => expect(logged()).toHaveLength(1));
+    const order = sessionFetch.mock.calls.map(([path, init]) => `${(init as Init)?.method ?? 'GET'} ${path}`);
+    expect(order.findIndex((call) => call.startsWith('PUT'))).toBeLessThan(
+      order.findIndex((call) => call.endsWith('/mini-app-runtime/activity'))
+    );
+    // The notes changed too, but they never reach the log.
+    expect(logged()[0]).toEqual({
+      recordId: 'a1',
+      modelName: 'appointment',
+      action: 'UPDATED',
+      changes: [{ field: 'time', before: '10:00', after: '11:30' }],
+    });
+  });
+
+  it('names the change by what the user did', async () => {
+    const { result } = await renderLoaded();
+    writes = [json(200, { ...stored, _rev: '2-b', status: 'confirmed' }), new Response(null, { status: 204 })];
+
+    await act(() => result.current.setStatus(stored, 'confirmed'));
+    await act(() => result.current.remove({ ...stored, _rev: '2-b' }));
+
+    await waitFor(() => expect(logged()).toHaveLength(2));
+    expect(logged()[0]).toMatchObject({
+      action: 'STATUS_CHANGED',
+      changes: [{ field: 'status', before: 'pending', after: 'confirmed' }],
+    });
+    expect(logged()[1]).toEqual({ recordId: 'a1', modelName: 'appointment', action: 'DELETED' });
+  });
+
+  it('keeps the change when the log fails, and says so', async () => {
+    const { result } = await renderLoaded();
+    writes = [json(200, { ...stored, _rev: '2-b', status: 'confirmed' })];
+    logAnswer = () => json(500, { message: 'Internal server error' });
+
+    await act(() => result.current.setStatus(stored, 'confirmed'));
+
+    await waitFor(() => expect(onHistoryError).toHaveBeenCalledTimes(1));
+    expect(result.current.appointments[0]).toMatchObject({ _rev: '2-b', status: 'confirmed' });
+  });
+
+  it('logs nothing when the save fails', async () => {
+    const { result } = await renderLoaded();
+    writes = [json(422, { message: 'Payload does not match model schema', errors: [] })];
+
+    await act(() => result.current.setStatus(stored, 'confirmed').catch(() => undefined));
+
+    expect(logged()).toHaveLength(0);
   });
 });
