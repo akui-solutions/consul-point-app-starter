@@ -42,6 +42,9 @@ export const appointmentsEs = {
     deleteConfirm: 'Eliminar',
     keep: 'Conservar',
   },
+  loadMore: 'Ver más citas',
+  loadingMore: 'Cargando…',
+  moreThan: (count: string) => `más de ${count}`,
   emptyAgenda: {
     title: 'Todavía no hay citas',
     description: 'Cuando reserves la primera cita, aparecerá aquí agrupada por día.',
@@ -52,7 +55,7 @@ export const appointmentsEs = {
   },
   emptyPast: {
     title: 'No hay citas pasadas',
-    description: 'Aquí verás las citas cuya hora ya pasó.',
+    description: 'Aquí verás las citas de días anteriores.',
   },
   emptyFiltered: {
     title: 'Ninguna cita con ese estado',
@@ -95,6 +98,7 @@ export const appointmentsEs = {
     accessDenied: 'No tienes permiso para cambiar esta cita.',
     notFound: 'Esta cita ya no existe o ya no tienes acceso a ella. La agenda se actualizó.',
     invalid: 'El cambio no se guardó porque algún dato no es válido. Edita la cita para revisarlo.',
+    loadMoreError: 'No se pudieron cargar más citas. Inténtalo de nuevo.',
     configError: 'No se pudo guardar por un problema de configuración de la aplicación. Avisa a quien la administra.',
     dismiss: 'Cerrar aviso',
   },

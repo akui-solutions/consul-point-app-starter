@@ -2,8 +2,9 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MODEL_ERROR, toData } from '@/services/modelApi';
-import type { Appointment } from '../../types';
-import { useAppointments } from '../useAppointments';
+import type { AgendaScope, Appointment, StatusFilterValue } from '../../types';
+import { startOfLocalDay, startsAtOf } from '../../utils/dates';
+import { PAGE_SIZE, useAppointments } from '../useAppointments';
 
 // Against the real modelApi: only the network is replaced.
 const { sessionFetch } = vi.hoisted(() => ({ sessionFetch: vi.fn() }));
@@ -23,8 +24,9 @@ const stored: Appointment = {
   assistantMeta: { createdByAssistant: false },
   publicOrigin: { viewKey: 'booking', linkId: 'link-1' },
   contactName: 'Lucía Paredes Soto',
-  date: '2026-12-20',
+  date: '2099-12-20',
   time: '10:00',
+  startsAt: startsAtOf({ date: '2099-12-20', time: '10:00' }),
   durationMinutes: 30,
   status: 'pending',
   notes: 'Prefiere por la mañana.',
@@ -32,44 +34,131 @@ const stored: Appointment = {
 
 const SERVER_KEYS = ['_id', '_rev', 'tenantId', 'createdAt', 'updatedAt', 'assistantMeta', 'publicOrigin'];
 
-const puts = () => sessionFetch.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'PUT');
-const putBody = (index: number) => JSON.parse(puts()[index][1].body as string);
+type Init = RequestInit | undefined;
+type Handler = (path: string, init: Init) => Response | undefined;
 
-async function renderLoaded() {
-  sessionFetch.mockResolvedValueOnce(json(200, { docs: [stored], bookmark: 'b' }));
-  const hook = renderHook(() => useAppointments(true));
+// A small stand-in for the platform: queries and counts answer by default,
+// and each test queues the answers to its writes.
+let queries: Response[];
+let writes: Response[];
+const handlers: Handler[] = [
+  (path) => (path.endsWith('/count') ? json(200, { count: 3, capped: false }) : undefined),
+  (path) => (path.endsWith('/query') ? (queries.shift() ?? json(200, { docs: [] })) : undefined),
+];
+
+beforeEach(() => {
+  queries = [json(200, { docs: [stored], bookmark: 'b1' })];
+  writes = [];
+  sessionFetch.mockReset();
+  sessionFetch.mockImplementation((path: string, init: Init) =>
+    Promise.resolve(handlers.map((handler) => handler(path, init)).find(Boolean) ?? writes.shift())
+  );
+});
+
+const callsTo = (suffix: string) => sessionFetch.mock.calls.filter(([path]) => (path as string).endsWith(suffix));
+const bodyOf = (call: unknown[]) => JSON.parse((call[1] as RequestInit).body as string);
+const puts = () => sessionFetch.mock.calls.filter(([, init]) => (init as Init)?.method === 'PUT');
+
+async function renderLoaded(scope: AgendaScope = 'upcoming', status: StatusFilterValue = 'all') {
+  const hook = renderHook(() => useAppointments(true, scope, status));
   await waitFor(() => expect(hook.result.current.state).toBe('ready'));
+  await waitFor(() => expect(hook.result.current.counts).not.toBeNull());
   return hook;
 }
 
-beforeEach(() => sessionFetch.mockReset());
+describe('useAppointments: reading', () => {
+  it('asks for upcoming appointments from local midnight, sorted by start', async () => {
+    await renderLoaded('upcoming', 'pending');
 
-describe('useAppointments', () => {
+    expect(bodyOf(callsTo('/query')[0])).toEqual({
+      where: [
+        { field: 'startsAt', op: 'gte', value: startOfLocalDay(new Date()) },
+        { field: 'status', op: 'eq', value: 'pending' },
+      ],
+      sort: { field: 'startsAt', order: 'asc' },
+      limit: PAGE_SIZE,
+    });
+  });
+
+  it('asks for past appointments before local midnight, most recent first', async () => {
+    await renderLoaded('past');
+
+    const body = bodyOf(callsTo('/query')[0]);
+    expect(body.where).toEqual([{ field: 'startsAt', op: 'lt', value: startOfLocalDay(new Date()) }]);
+    expect(body.sort).toEqual({ field: 'startsAt', order: 'desc' });
+  });
+
+  it('offers more while a page comes back full, and asks for it with the bookmark', async () => {
+    const page = (from: number, count: number) =>
+      Array.from({ length: count }, (_, index) => ({ ...stored, _id: `a${from + index}` }));
+    queries = [
+      json(200, { docs: page(0, PAGE_SIZE), bookmark: 'b1' }),
+      json(200, { docs: page(PAGE_SIZE, 3), bookmark: 'b2' }),
+    ];
+    const { result } = await renderLoaded();
+    expect(result.current.hasMore).toBe(true);
+
+    await act(() => result.current.loadMore());
+
+    expect(bodyOf(callsTo('/query')[1]).bookmark).toBe('b1');
+    expect(result.current.appointments).toHaveLength(PAGE_SIZE + 3);
+    // A short page is the last one, even though a bookmark came back.
+    expect(result.current.hasMore).toBe(false);
+  });
+
+  it('counts the period per status, keeping whether the count stopped at 10,000', async () => {
+    handlers.unshift((path, init) =>
+      path.endsWith('/count') && bodyOf([path, init]).where?.some((c: { value: string }) => c.value === 'pending')
+        ? json(200, { count: 10000, capped: true })
+        : undefined
+    );
+    const { result } = await renderLoaded();
+    handlers.shift();
+
+    expect(result.current.counts?.pending).toEqual({ count: 10000, capped: true });
+    expect(result.current.counts?.all).toEqual({ count: 3, capped: false });
+    // Every count but the total carries the period.
+    const where = callsTo('/count').map((call) => bodyOf(call).where);
+    expect(where.filter((conditions) => conditions.length === 0)).toHaveLength(1);
+  });
+});
+
+describe('useAppointments: saving', () => {
   it('sends an edited record without any of the keys the server owns', async () => {
     const { result } = await renderLoaded();
-    sessionFetch.mockResolvedValueOnce(json(200, { ...stored, _rev: '2-b', status: 'confirmed' }));
+    writes = [json(200, { ...stored, _rev: '2-b', status: 'confirmed' })];
 
     await act(() => result.current.setStatus(stored, 'confirmed'));
 
-    const { data, _rev } = putBody(0);
+    const { data, _rev } = bodyOf(puts()[0]);
     expect(_rev).toBe('1-a');
     expect(data.status).toBe('confirmed');
     for (const key of SERVER_KEYS) expect(data).not.toHaveProperty(key);
     expect(result.current.appointments[0].status).toBe('confirmed');
   });
 
+  it('writes startsAt again when the day or the time changes', async () => {
+    const { result } = await renderLoaded();
+    writes = [json(200, { ...stored, _rev: '2-b', time: '16:15' })];
+
+    await act(() => result.current.update(stored, { ...toData(stored), time: '16:15' }));
+
+    expect(bodyOf(puts()[0]).data.startsAt).toBe(startsAtOf({ date: '2099-12-20', time: '16:15' }));
+  });
+
   it('after a conflict, applies only what the user changed to the latest version', async () => {
     const { result } = await renderLoaded();
     const latest = { ...stored, _rev: '2-b', notes: 'Cambiado por otra persona.' };
-    sessionFetch
-      .mockResolvedValueOnce(json(409, { code: MODEL_ERROR.CONFLICT }))
-      .mockResolvedValueOnce(json(200, latest))
-      .mockResolvedValueOnce(json(200, { ...latest, _rev: '3-c', time: '11:30' }));
+    writes = [
+      json(409, { code: MODEL_ERROR.CONFLICT }),
+      json(200, latest),
+      json(200, { ...latest, _rev: '3-c', time: '11:30' }),
+    ];
 
     // The form sends everything it shows; only the time was changed.
     await act(() => result.current.update(stored, { ...toData(stored), time: '11:30' }));
 
-    const retried = putBody(1);
+    const retried = bodyOf(puts()[1]);
     expect(retried._rev).toBe('2-b');
     expect(retried.data).toMatchObject({ time: '11:30', notes: 'Cambiado por otra persona.' });
     for (const key of SERVER_KEYS) expect(retried.data).not.toHaveProperty(key);
@@ -77,18 +166,26 @@ describe('useAppointments', () => {
 
   it('clears an optional field with null, since a field left out keeps its value', async () => {
     const { result } = await renderLoaded();
-    sessionFetch.mockResolvedValueOnce(json(200, { ...stored, _rev: '2-b', notes: null }));
+    writes = [json(200, { ...stored, _rev: '2-b', notes: null })];
 
     await act(() => result.current.update(stored, { ...toData(stored), notes: null }));
 
-    expect(putBody(0).data.notes).toBeNull();
+    expect(bodyOf(puts()[0]).data.notes).toBeNull();
+  });
+
+  it('takes a record out of the list when it no longer matches the status filter', async () => {
+    const { result } = await renderLoaded('upcoming', 'pending');
+    writes = [json(200, { ...stored, _rev: '2-b', status: 'confirmed' })];
+
+    await act(() => result.current.setStatus(stored, 'confirmed'));
+
+    expect(result.current.appointments).toEqual([]);
   });
 
   it('reloads the agenda when the record is gone, and keeps the error for the screen', async () => {
     const { result } = await renderLoaded();
-    sessionFetch
-      .mockResolvedValueOnce(json(404, { message: 'Document a1 not found' }))
-      .mockResolvedValueOnce(json(200, { docs: [] }));
+    writes = [json(404, { message: 'Document a1 not found' })];
+    queries = [json(200, { docs: [] })];
 
     const error = await act(() => result.current.setStatus(stored, 'confirmed').catch((e: unknown) => e));
 

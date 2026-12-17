@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Appointment } from '../../types';
 import { buildCalendarLink } from '../calendarLink';
-import { dayOffsetFromToday, endOf, groupByDay, isPast, nextSlot, toIsoDay } from '../dates';
+import { dayOffsetFromToday, endOf, groupByDay, nextSlot, startOfLocalDay, startsAtOf, toIsoDay } from '../dates';
 
 const now = new Date(2030, 4, 15, 12, 0);
 
@@ -23,9 +23,16 @@ describe('appointment dates', () => {
     expect(end.getMinutes()).toBe(15);
   });
 
-  it('keeps an appointment upcoming until it ends', () => {
-    expect(isPast(appointment({ time: '11:45', durationMinutes: 30 }), now)).toBe(false);
-    expect(isPast(appointment({ time: '11:00', durationMinutes: 30 }), now)).toBe(true);
+  it('stores the start as a UTC instant, so it sorts and compares as text', () => {
+    const startsAt = startsAtOf(appointment({ date: '2030-05-15', time: '09:30' }));
+
+    expect(startsAt).toMatch(/Z$/);
+    expect(new Date(startsAt).getTime()).toBe(new Date(2030, 4, 15, 9, 30).getTime());
+    expect(startsAtOf(appointment({ time: '09:00' })) < startsAtOf(appointment({ time: '10:00' }))).toBe(true);
+  });
+
+  it("starts the day at the user's local midnight", () => {
+    expect(new Date(startOfLocalDay(now)).getTime()).toBe(new Date(2030, 4, 15).getTime());
   });
 
   it('counts whole days from today', () => {
@@ -56,16 +63,17 @@ describe('groupByDay', () => {
   ];
 
   it('lists upcoming days forward, each in time order', () => {
-    const groups = groupByDay(all, 'upcoming', now);
+    const groups = groupByDay(all, 'upcoming');
 
-    expect(groups.map((group) => group.date)).toEqual(['2030-05-15', '2030-05-17']);
-    expect(groups[0].appointments.map((a) => a._id)).toEqual(['today-pm', 'today-evening']);
+    expect(groups.map((group) => group.date)).toEqual(['2030-05-10', '2030-05-15', '2030-05-17']);
+    expect(groups[1].appointments.map((a) => a._id)).toEqual(['today-am', 'today-pm', 'today-evening']);
   });
 
   it('lists past days backward, most recent first', () => {
-    const groups = groupByDay(all, 'past', now);
+    const groups = groupByDay(all, 'past');
 
-    expect(groups.map((group) => group.appointments.map((a) => a._id))).toEqual([['today-am'], ['old']]);
+    expect(groups.map((group) => group.date)).toEqual(['2030-05-17', '2030-05-15', '2030-05-10']);
+    expect(groups[1].appointments.map((a) => a._id)).toEqual(['today-evening', 'today-pm', 'today-am']);
   });
 });
 

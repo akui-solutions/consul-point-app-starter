@@ -16,7 +16,6 @@ import { useContacts } from './hooks/useContacts';
 import { useSessionUser } from './hooks/useSessionUser';
 import { useTranslation } from './i18n';
 import {
-  APPOINTMENT_STATUSES,
   type AgendaScope,
   type Appointment,
   type AppointmentDraft,
@@ -24,7 +23,7 @@ import {
   type StatusFilterValue,
 } from './types';
 import { buildConfirmationText } from './utils/confirmationText';
-import { groupByDay, isPast } from './utils/dates';
+import { groupByDay } from './utils/dates';
 import { classifySaveError, type SaveFailure } from './utils/saveErrors';
 
 interface AppointmentsProps {
@@ -38,44 +37,24 @@ export function Appointments({ config }: AppointmentsProps) {
   const locale = useLocale();
   const hasContext = IS_MOCK || config.syncEnabled;
 
-  const { user } = useSessionUser(hasContext);
-  const agenda = useAppointments(hasContext);
-  const contacts = useContacts(hasContext);
-
   const [scope, setScope] = useState<AgendaScope>('upcoming');
   const [statusFilter, setStatusFilter] = useState<StatusFilterValue>('all');
+
+  const { user } = useSessionUser(hasContext);
+  const agenda = useAppointments(hasContext, scope, statusFilter);
+  const contacts = useContacts(hasContext);
   const [form, setForm] = useState<FormTarget>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<NoticeContent | null>(null);
   const dismissNotice = useCallback(() => setNotice(null), []);
 
-  // "Upcoming" and "past" depend on the clock, so it is read again whenever
-  // the agenda or the period changes.
+  // "Today", "tomorrow" and "yesterday" depend on the clock, so it is read
+  // again whenever the agenda changes.
   const [now, setNow] = useState(() => new Date());
-  useEffect(() => setNow(new Date()), [agenda.appointments, scope]);
+  useEffect(() => setNow(new Date()), [agenda.appointments]);
 
-  const inScope = useMemo(
-    () => agenda.appointments.filter((appointment) => isPast(appointment, now) === (scope === 'past')),
-    [agenda.appointments, scope, now]
-  );
-
-  const counts = useMemo(() => {
-    const result = { all: inScope.length, pending: 0, confirmed: 0, cancelled: 0 };
-    for (const appointment of inScope) {
-      if (APPOINTMENT_STATUSES.includes(appointment.status)) result[appointment.status] += 1;
-    }
-    return result;
-  }, [inScope]);
-
-  const groups = useMemo(
-    () =>
-      groupByDay(
-        statusFilter === 'all' ? inScope : inScope.filter((appointment) => appointment.status === statusFilter),
-        scope,
-        now
-      ),
-    [inScope, statusFilter, scope, now]
-  );
+  // The platform filters and sorts: the screen only groups what it received.
+  const groups = useMemo(() => groupByDay(agenda.appointments, scope), [agenda.appointments, scope]);
 
   // One text per reason, chosen by the error's code: never the server's message.
   const failureMessages: Record<SaveFailure, string> = {
@@ -141,7 +120,12 @@ export function Appointments({ config }: AppointmentsProps) {
 
   if (!hasContext) return <NoContextState />;
 
-  const nothingBooked = agenda.state === 'ready' && agenda.appointments.length === 0;
+  // Counted across every period, so the first-use message is only shown when
+  // nothing was ever booked, not when one period happens to be empty.
+  const nothingBooked = agenda.total?.count === 0;
+
+  const handleLoadMore = () =>
+    void agenda.loadMore().catch(() => setNotice({ tone: 'error', message: t.notice.loadMoreError }));
 
   const toolbar = (
     <AgendaToolbar
@@ -149,8 +133,8 @@ export function Appointments({ config }: AppointmentsProps) {
       onScopeChange={setScope}
       status={statusFilter}
       onStatusChange={setStatusFilter}
-      counts={counts}
-      showFilters={agenda.state === 'ready' && !nothingBooked}
+      counts={agenda.counts}
+      showFilters={agenda.counts !== null && !nothingBooked}
       onCreate={agenda.state === 'ready' ? () => setForm({ appointment: null }) : undefined}
     />
   );
@@ -197,18 +181,30 @@ export function Appointments({ config }: AppointmentsProps) {
           description={t.emptyAgenda.description}
         />
       ) : groups.length > 0 ? (
-        <AppointmentList
-          groups={groups}
-          now={now}
-          busyId={busyId}
-          canInsert={Boolean(config.chatId)}
-          onStatusChange={handleStatusChange}
-          onEdit={(appointment) => setForm({ appointment })}
-          onDelete={handleDelete}
-          onInsert={handleInsert}
-          onViewContact={handleViewContact}
-        />
-      ) : inScope.length === 0 ? (
+        <>
+          <AppointmentList
+            groups={groups}
+            now={now}
+            busyId={busyId}
+            canInsert={Boolean(config.chatId)}
+            onStatusChange={handleStatusChange}
+            onEdit={(appointment) => setForm({ appointment })}
+            onDelete={handleDelete}
+            onInsert={handleInsert}
+            onViewContact={handleViewContact}
+          />
+          {agenda.hasMore ? (
+            <button
+              type="button"
+              onClick={handleLoadMore}
+              disabled={agenda.loadingMore}
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center self-center rounded-lg border border-line-strong px-4 text-sm font-medium text-ink transition-colors duration-150 hover:bg-paper disabled:cursor-wait disabled:opacity-60"
+            >
+              {agenda.loadingMore ? t.loadingMore : t.loadMore}
+            </button>
+          ) : null}
+        </>
+      ) : statusFilter === 'all' ? (
         <EmptyState
           icon={<CalendarBlankIcon size={32} />}
           title={emptyScope.title}

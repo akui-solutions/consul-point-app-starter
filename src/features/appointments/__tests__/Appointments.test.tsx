@@ -65,13 +65,14 @@ describe('Appointments', () => {
   it('filters by status', async () => {
     await renderAgenda();
 
+    // The platform filters: each status is a query of its own.
     await userEvent.click(screen.getByRole('button', { name: /^Cancelled/ }));
 
+    expect(await screen.findByText('No appointments with that status', {}, SLOW)).toBeTruthy();
     expect(screen.queryByText('Valentina Ortega Ruiz')).toBeNull();
-    expect(screen.getByText('No appointments with that status')).toBeTruthy();
 
     await userEvent.click(screen.getByRole('button', { name: 'Show all' }));
-    expect(screen.getByText('Valentina Ortega Ruiz')).toBeTruthy();
+    expect(await screen.findByText('Valentina Ortega Ruiz', {}, SLOW)).toBeTruthy();
   });
 
   it('offers to insert the confirmation only next to a conversation', async () => {
@@ -86,6 +87,20 @@ describe('Appointments', () => {
 
     // Outside the platform there is no composer: the text is shown instead.
     expect(await screen.findByText(/Hi Valentina, we booked your appointment/)).toBeTruthy();
+  });
+
+  it('counts each status of the period and lists past days most recent first', async () => {
+    await renderAgenda();
+    // Upcoming in the demo: four pending, two confirmed, none cancelled.
+    expect(await screen.findByRole('button', { name: /^Pending\s*4$/ }, SLOW)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Cancelled\s*0$/ })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Past' }));
+
+    const recent = await screen.findByText('Tomás Herrera Díaz', {}, SLOW);
+    const older = screen.getByText('Julián Cárdenas Mora');
+    expect(recent.compareDocumentPosition(older) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText('Valentina Ortega Ruiz')).toBeNull();
   });
 
   it('edits an appointment that came with the keys the server adds', async () => {

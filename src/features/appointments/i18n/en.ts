@@ -43,6 +43,9 @@ export const appointmentsEn: AppointmentsTranslations = {
     deleteConfirm: 'Delete',
     keep: 'Keep',
   },
+  loadMore: 'Show more appointments',
+  loadingMore: 'Loading…',
+  moreThan: (count: string) => `more than ${count}`,
   emptyAgenda: {
     title: 'No appointments yet',
     description: 'Once you book the first appointment, it will show up here grouped by day.',
@@ -53,7 +56,7 @@ export const appointmentsEn: AppointmentsTranslations = {
   },
   emptyPast: {
     title: 'No past appointments',
-    description: 'Appointments whose time has passed will show up here.',
+    description: 'Appointments from earlier days will show here.',
   },
   emptyFiltered: {
     title: 'No appointments with that status',
@@ -96,6 +99,7 @@ export const appointmentsEn: AppointmentsTranslations = {
     accessDenied: 'You are not allowed to change this appointment.',
     notFound: 'This appointment no longer exists or you no longer have access to it. The agenda was updated.',
     invalid: 'The change was not saved because some detail is not valid. Edit the appointment to check it.',
+    loadMoreError: 'More appointments could not be loaded. Try again.',
     configError: "Couldn't save because of a problem in the app's configuration. Let whoever manages it know.",
     dismiss: 'Dismiss notice',
   },
