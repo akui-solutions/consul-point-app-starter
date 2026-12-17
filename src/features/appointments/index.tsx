@@ -6,7 +6,7 @@ import { LoadingState } from '@/components/LoadingState';
 import { NoContextState } from '@/components/NoContextState';
 import { IS_MOCK, type AppConfig } from '@/config';
 import { useLocale } from '@/i18n';
-import { isConflict } from '@/services/modelApi';
+import { isConflict, isModelSchemaUnusable } from '@/services/modelApi';
 import { isEmbedded, parentSync } from '@/services/parentSync';
 import { AgendaToolbar } from './components/AgendaToolbar';
 import { AppointmentForm } from './components/AppointmentForm';
@@ -77,8 +77,13 @@ export function Appointments({ config }: AppointmentsProps) {
     [inScope, statusFilter, scope, now]
   );
 
-  const reportFailure = (error: unknown) =>
-    setNotice({ tone: 'error', message: isConflict(error) ? t.notice.conflict : t.notice.actionError });
+  const failureMessage = (error: unknown) => {
+    if (isConflict(error)) return t.notice.conflict;
+    if (isModelSchemaUnusable(error)) return t.notice.configError;
+    return t.notice.actionError;
+  };
+
+  const reportFailure = (error: unknown) => setNotice({ tone: 'error', message: failureMessage(error) });
 
   const runOnCard = async (appointment: Appointment, action: () => Promise<void>) => {
     setBusyId(appointment._id ?? null);
@@ -101,8 +106,9 @@ export function Appointments({ config }: AppointmentsProps) {
       if (form?.appointment) await agenda.update(form.appointment, draft);
       else await agenda.create(draft);
     } catch (error) {
-      // A stale copy cannot be saved by retrying: close the form and say why.
-      if (isConflict(error)) {
+      // Neither a stale copy nor a broken app model is saved by retrying: close
+      // the form and say why.
+      if (isConflict(error) || isModelSchemaUnusable(error)) {
         setForm(null);
         reportFailure(error);
         return;
