@@ -14,6 +14,7 @@ interface AppointmentListProps {
   onDelete: (appointment: Appointment) => void;
   onInsert: (appointment: Appointment) => void;
   onViewContact: (appointment: Appointment) => void;
+  onHistory: (appointment: Appointment) => void;
 }
 
 export function AppointmentList({ groups, now, busyId, ...cardHandlers }: AppointmentListProps) {

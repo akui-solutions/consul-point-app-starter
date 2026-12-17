@@ -8,6 +8,7 @@ import { IS_MOCK, type AppConfig } from '@/config';
 import { useLocale } from '@/i18n';
 import { isEmbedded, parentSync } from '@/services/parentSync';
 import { AgendaToolbar } from './components/AgendaToolbar';
+import { ActivityHistory } from './components/ActivityHistory';
 import { AppointmentForm } from './components/AppointmentForm';
 import { AppointmentList } from './components/AppointmentList';
 import { AssistantRequest } from './components/AssistantRequest';
@@ -44,14 +45,17 @@ export function Appointments({ config }: AppointmentsProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilterValue>('all');
 
   const { user } = useSessionUser(hasContext);
-  const agenda = useAppointments(hasContext, scope, statusFilter);
+  const [notice, setNotice] = useState<NoticeContent | null>(null);
+  const dismissNotice = useCallback(() => setNotice(null), []);
+  const agenda = useAppointments(hasContext, scope, statusFilter, {
+    onHistoryError: () => setNotice({ tone: 'info', message: t.notice.historyError }),
+  });
   const contacts = useContacts(hasContext);
   // Only next to a conversation: the agent links what it detects to the chat.
   const assistant = useAssistantRequest(hasContext ? config.chatId : null);
   const [form, setForm] = useState<FormTarget>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<NoticeContent | null>(null);
-  const dismissNotice = useCallback(() => setNotice(null), []);
+  const [historyFor, setHistoryFor] = useState<Appointment | null>(null);
 
   // "Today", "tomorrow" and "yesterday" depend on the clock, so it is read
   // again whenever the agenda changes.
@@ -219,6 +223,7 @@ export function Appointments({ config }: AppointmentsProps) {
             onDelete={handleDelete}
             onInsert={handleInsert}
             onViewContact={handleViewContact}
+            onHistory={setHistoryFor}
           />
           {agenda.hasMore ? (
             <button
@@ -262,6 +267,10 @@ export function Appointments({ config }: AppointmentsProps) {
           onSubmit={handleSubmit}
           onClose={() => setForm(null)}
         />
+      ) : null}
+
+      {historyFor ? (
+        <ActivityHistory key={historyFor._id} appointment={historyFor} onClose={() => setHistoryFor(null)} />
       ) : null}
 
       {notice ? <Notice notice={notice} onDismiss={dismissNotice} /> : null}

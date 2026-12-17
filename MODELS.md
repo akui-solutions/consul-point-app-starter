@@ -19,7 +19,7 @@ An appointment booked for a contact: when it is, how long it lasts and what stat
 | `accessField`    | none — every user of the app reaches every appointment                                                                                                               |
 | `assistantQuery` | fields `date`, `time`, `startsAt`, `durationMinutes`, `status`; fixed filter `status ne cancelled` — agents can tell which slots are taken, never who booked them    |
 | `assistantWrite` | link `requestChatId` by `chat`; fields `contactName`, `date`, `time`, `durationMinutes`, `reason` — an agent turns a booking request in a conversation into a record |
-| History          | no                                                                                                                                                                   |
+| History          | yes — each save is written to the platform activity log (see "History" below)                                                                                        |
 
 | Field             | Type               | Required | Notes                                                                                                 |
 | ----------------- | ------------------ | -------- | ----------------------------------------------------------------------------------------------------- |
@@ -175,6 +175,25 @@ schema and the app never sends them back: `toData` in `src/services/modelApi.ts`
 - **Discarding a request** deletes it, so the agent can start a new one in that conversation.
   Once a request is booked, it stays linked: if the person reschedules in the conversation, the
   agent may update the fields it still holds, and the request shows again for review.
+
+### History
+
+Every change the app saves is written afterwards to the platform's activity log
+(`src/services/activityLog.ts`), which nobody can edit or delete entry by entry. The platform
+stamps who and when; the app says only what happened:
+
+| `action`               | When                                              | `changes`                                   |
+| ---------------------- | ------------------------------------------------- | ------------------------------------------- |
+| `CREATED`              | An appointment is booked                          | `date`, `time`, `durationMinutes`, `status` |
+| `UPDATED`              | It is edited                                      | Those of the four fields that changed       |
+| `STATUS_CHANGED`       | It is confirmed, cancelled or reopened            | `status`                                    |
+| `AGENT_REQUEST_BOOKED` | Someone reviews and books what the agent detected | Those of the four fields that changed       |
+| `DELETED`              | It is deleted                                     | —                                           |
+
+The person's name, the contact, the reason and the notes are never in `changes`: they are
+personal data, and only a full purge by an administrator removes them from the log. If writing
+the entry fails, the change stays saved and the app says it could not be added to the history.
+`createdByName` stays in the record for the agenda, but the log is what proves who did what.
 
 ## When you change the model
 
