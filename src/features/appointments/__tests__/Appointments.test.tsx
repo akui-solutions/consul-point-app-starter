@@ -118,6 +118,45 @@ describe('Appointments', () => {
     expect(await row.findByText('12:45 PM', {}, SLOW)).toBeTruthy();
   });
 
+  it('shows what the agent detected in this conversation and books it once reviewed', async () => {
+    await renderAgenda({ chatId: 'demo-chat' });
+    const request = within(await screen.findByRole('region', { name: /detected by the agent/ }, SLOW));
+    expect(request.getByText('Daniela Soler Ibáñez')).toBeTruthy();
+    // The agent did not catch the time.
+    expect(request.getByText('Missing')).toBeTruthy();
+    expect(request.getAllByText(/^Detected by the agent ·/).length).toBeGreaterThan(0);
+
+    await userEvent.click(request.getByRole('button', { name: 'Review and book' }));
+    expect(screen.getByRole('heading', { name: 'Review the detected appointment' })).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Time'), '10:30');
+    await userEvent.click(screen.getByRole('button', { name: 'Book appointment' }));
+
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: /detected by the agent/ })).toBeNull(), SLOW);
+    const booked = within(
+      (await screen.findByText('Daniela Soler Ibáñez', {}, SLOW)).closest('article') as HTMLElement
+    );
+    expect(booked.getByText(/: name, date, duration, reason$/)).toBeTruthy();
+  });
+
+  it('shows the request only next to its own conversation', async () => {
+    await renderAgenda({ chatId: 'chat-1' });
+    expect(screen.queryByRole('region', { name: /detected by the agent/ })).toBeNull();
+  });
+
+  it('drops the mark of a value the user changes', async () => {
+    const row = await renderAgenda();
+    expect(row.getByText(/: reason$/)).toBeTruthy();
+
+    await userEvent.click(row.getByRole('button', { name: /More actions/ }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit appointment' }));
+    await userEvent.clear(screen.getByLabelText(/^Reason/));
+    await userEvent.type(screen.getByLabelText(/^Reason/), 'Second opinion');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await row.findByText(/Second opinion/, {}, SLOW)).toBeTruthy();
+    expect(row.queryByText(/Detected by the agent/)).toBeNull();
+  });
+
   it('asks before deleting', async () => {
     const row = await renderAgenda();
 

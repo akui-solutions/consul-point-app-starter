@@ -1,14 +1,19 @@
 import { XIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from '../i18n';
-import { DURATION_OPTIONS, type Appointment, type AppointmentDraft, type ContactsState } from '../types';
+import { DURATION_OPTIONS, type AppointmentDraft, type AppointmentRecord, type ContactsState } from '../types';
+import { assistantMarks } from '../utils/assistant';
 import { nextSlot } from '../utils/dates';
 import { classifySaveError, invalidFields } from '../utils/saveErrors';
+import { AssistantMark } from './AssistantMark';
 import { ContactPicker } from './ContactPicker';
 
 interface AppointmentFormProps {
-  // The appointment being edited, or null to book a new one.
-  appointment: Appointment | null;
+  // The appointment being edited, or null to book a new one. One the agent
+  // created may lack any field: the form asks for what is missing.
+  appointment: AppointmentRecord | null;
+  // Booking what the agent detected: whoever reviews it books it.
+  reviewing?: boolean;
   contacts: ContactsState;
   // Fields the form does not show but a new appointment carries.
   defaults: Pick<AppointmentDraft, 'createdById' | 'createdByName' | 'chatId'>;
@@ -40,7 +45,14 @@ function toSaveProblem(error: unknown): SaveProblem {
   }
 }
 
-export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onClose }: AppointmentFormProps) {
+export function AppointmentForm({
+  appointment,
+  reviewing = false,
+  contacts,
+  defaults,
+  onSubmit,
+  onClose,
+}: AppointmentFormProps) {
   const t = useTranslation();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -52,6 +64,10 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
   const [date, setDate] = useState(appointment?.date ?? slot.date);
   const [time, setTime] = useState(appointment?.time ?? slot.time);
   const [durationMinutes, setDurationMinutes] = useState(appointment?.durationMinutes ?? 30);
+  // Values the agent filled in, marked until the user changes them.
+  const marks = appointment ? assistantMarks(appointment) : {};
+  const mark = (field: keyof typeof marks, unchanged: boolean) =>
+    marks[field] && unchanged ? <AssistantMark at={marks[field]} /> : null;
   const [reason, setReason] = useState(appointment?.reason ?? '');
   const [notes, setNotes] = useState(appointment?.notes ?? '');
   const [showErrors, setShowErrors] = useState(false);
@@ -62,6 +78,9 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
     const dialog = dialogRef.current;
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
+
+  // The agent may have written a length that is not one of the usual ones.
+  const durationChoices = [...new Set<number>([...DURATION_OPTIONS, durationMinutes])].sort((a, b) => a - b);
 
   const nameMissing = !contactName.trim();
   const invalid = nameMissing || !date || !time;
@@ -82,7 +101,7 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
     try {
       // Empty optional fields are left out: the data model rejects blank extras.
       await onSubmit({
-        ...(appointment
+        ...(appointment && !reviewing
           ? {
               createdById: appointment.createdById,
               createdByName: appointment.createdByName,
@@ -115,7 +134,7 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4 p-6">
         <div className="flex items-center justify-between gap-3">
           <h2 id={titleId} className="text-lg font-semibold text-ink">
-            {appointment ? t.form.editTitle : t.form.createTitle}
+            {reviewing ? t.form.reviewTitle : appointment ? t.form.editTitle : t.form.createTitle}
           </h2>
           <button
             type="button"
@@ -137,6 +156,7 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
             setContactId(value.contactId);
           }}
         />
+        {mark('contactName', contactName === appointment?.contactName)}
 
         <div className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1.5">
@@ -168,6 +188,7 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
             />
           </div>
         </div>
+        {mark('date', date === appointment?.date) ?? mark('time', time === appointment?.time)}
         {showErrors && (!date || !time) ? (
           <p className="-mt-2 text-xs font-semibold text-error">{t.form.required}</p>
         ) : rejected('date') || rejected('time') ? (
@@ -185,12 +206,13 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
             onChange={(event) => setDurationMinutes(Number(event.target.value))}
             className={`${FIELD} cursor-pointer`}
           >
-            {DURATION_OPTIONS.map((minutes) => (
+            {durationChoices.map((minutes) => (
               <option key={minutes} value={minutes}>
                 {t.duration(minutes)}
               </option>
             ))}
           </select>
+          {mark('durationMinutes', durationMinutes === appointment?.durationMinutes)}
         </div>
 
         <div className="flex flex-col gap-1.5">
@@ -207,6 +229,7 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
             onChange={(event) => setReason(event.target.value)}
             className={FIELD}
           />
+          {mark('reason', reason === (appointment?.reason ?? ''))}
         </div>
 
         <div className="flex flex-col gap-1.5">
@@ -250,7 +273,7 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
             disabled={saving}
             className="inline-flex min-h-11 cursor-pointer items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-contrast transition-colors duration-150 hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {saving ? t.form.saving : appointment ? t.actions.save : t.form.create}
+            {saving ? t.form.saving : appointment && !reviewing ? t.actions.save : t.form.create}
           </button>
         </div>
       </form>

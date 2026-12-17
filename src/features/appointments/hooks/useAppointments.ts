@@ -7,6 +7,7 @@ import {
   toData,
   type Condition,
   type CountResult,
+  type DocData,
   type RecordQuery,
 } from '@/services/modelApi';
 import {
@@ -14,8 +15,10 @@ import {
   type AgendaScope,
   type Appointment,
   type AppointmentDraft,
+  type AppointmentRecord,
   type AppointmentStatus,
   type StatusFilterValue,
+  statusOf,
 } from '../types';
 import { startOfLocalDay, startsAtOf } from '../utils/dates';
 import { classifySaveError } from '../utils/saveErrors';
@@ -56,18 +59,18 @@ function inView(appointment: Appointment, scope: AgendaScope, status: StatusFilt
   if (!appointment.startsAt) return false;
   const boundary = startOfLocalDay(now);
   const inScope = scope === 'upcoming' ? appointment.startsAt >= boundary : appointment.startsAt < boundary;
-  return inScope && (status === 'all' || appointment.status === status);
+  return inScope && (status === 'all' || statusOf(appointment) === status);
 }
 
 // Every save recomputes `startsAt` from the day and time it carries.
-export function withStartsAt(data: AppointmentDraft): AppointmentDraft {
-  return data.date && data.time ? { ...data, startsAt: startsAtOf(data) } : data;
+export function withStartsAt<T extends { date?: string; time?: string; startsAt?: string }>(data: T): T {
+  return data.date && data.time ? { ...data, startsAt: startsAtOf({ date: data.date, time: data.time }) } : data;
 }
 
 // The fields the user changed in the form, against the record they opened.
 // Only these are applied again if someone else saved in the meantime, so the
 // other person's changes to the rest of the record are kept.
-export function changedFields(original: Appointment, draft: AppointmentDraft): Partial<AppointmentDraft> {
+export function changedFields(original: AppointmentRecord, draft: AppointmentDraft): Partial<AppointmentDraft> {
   const before = toData(original) as Record<string, unknown>;
   return Object.fromEntries(
     Object.entries(draft).filter(
@@ -190,9 +193,13 @@ export function useAppointments(enabled: boolean, scope: AgendaScope, status: St
   // saveChange applies the change on top of the latest version of the record;
   // on a conflict it reads it again and reapplies the change.
   const save = useCallback(
-    async (appointment: Appointment, change: (current: Appointment) => AppointmentDraft) => {
+    async (appointment: AppointmentRecord, change: (current: AppointmentRecord) => DocData<AppointmentRecord>) => {
       try {
-        place(await saveChange<Appointment>(MODEL, appointment, (current) => withStartsAt(change(current))));
+        // What is saved is complete: the form does not send an incomplete record.
+        const saved = await saveChange<AppointmentRecord>(MODEL, appointment, (current) =>
+          withStartsAt(change(current))
+        );
+        place(saved as Appointment);
       } catch (error) {
         refreshIfStale(error);
         throw error;
@@ -202,7 +209,7 @@ export function useAppointments(enabled: boolean, scope: AgendaScope, status: St
   );
 
   const update = useCallback(
-    (appointment: Appointment, draft: AppointmentDraft) => {
+    (appointment: AppointmentRecord, draft: AppointmentDraft) => {
       const changes = changedFields(appointment, draft);
       return save(appointment, (current) => ({ ...toData(current), ...changes }));
     },
@@ -216,7 +223,7 @@ export function useAppointments(enabled: boolean, scope: AgendaScope, status: St
   );
 
   const remove = useCallback(
-    async (appointment: Appointment) => {
+    async (appointment: AppointmentRecord) => {
       try {
         await modelApi.remove(MODEL, appointment._id!, appointment._rev!);
         setAppointments((current) => current.filter((item) => item._id !== appointment._id));

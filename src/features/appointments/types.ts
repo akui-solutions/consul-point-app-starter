@@ -25,10 +25,25 @@ export interface Appointment extends BaseDoc {
   createdById?: string;
   createdByName?: string;
   chatId?: string;
+  /** The conversation where the agent detected a booking request. Written only by the agent. */
+  requestChatId?: string;
 }
 
 // What the app sends: the record without the keys the server owns.
 export type AppointmentDraft = DocData<Appointment>;
+
+// The fields the agent may write from a conversation (assistantWrite in MODELS.md).
+export const ASSISTANT_FIELDS = ['contactName', 'date', 'time', 'durationMinutes', 'reason'] as const;
+
+// A record as it may come from the platform. The agent creates a record with
+// only what it detected, so any of its fields may be missing, and so may the
+// status and the start: a person completes them when reviewing it.
+export type AppointmentRecord = Omit<Appointment, 'contactName' | 'date' | 'time' | 'durationMinutes' | 'status'> &
+  Partial<Pick<Appointment, 'contactName' | 'date' | 'time' | 'durationMinutes' | 'status'>>;
+
+// A record without a status was created by the agent and nobody has booked
+// it yet: it reads as pending.
+export const statusOf = (record: Pick<AppointmentRecord, 'status'>): AppointmentStatus => record.status ?? 'pending';
 
 export type AgendaScope = 'upcoming' | 'past';
 export type StatusFilterValue = 'all' | AppointmentStatus;

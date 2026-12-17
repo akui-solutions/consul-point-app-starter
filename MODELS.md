@@ -13,28 +13,29 @@ organization in the app's **Models** tab for an app of its own. Models are not p
 
 An appointment booked for a contact: when it is, how long it lasts and what state it is in.
 
-| Setting          | Value                                                              |
-| ---------------- | ------------------------------------------------------------------ |
-| `strict`         | `true` — a record that does not match the schema is rejected (422) |
-| `accessField`    | none — every user of the app reaches every appointment             |
-| `assistantQuery` | none                                                               |
-| `assistantWrite` | none                                                               |
-| History          | no                                                                 |
+| Setting          | Value                                                                                                                                                                |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `strict`         | `true` — a record that does not match the schema is rejected (422)                                                                                                   |
+| `accessField`    | none — every user of the app reaches every appointment                                                                                                               |
+| `assistantQuery` | fields `date`, `time`, `startsAt`, `durationMinutes`, `status`; fixed filter `status ne cancelled` — agents can tell which slots are taken, never who booked them    |
+| `assistantWrite` | link `requestChatId` by `chat`; fields `contactName`, `date`, `time`, `durationMinutes`, `reason` — an agent turns a booking request in a conversation into a record |
+| History          | no                                                                                                                                                                   |
 
-| Field             | Type               | Required | Notes                                                                       |
-| ----------------- | ------------------ | -------- | --------------------------------------------------------------------------- |
-| `contactName`     | string             | Yes      | The person's name, as shown in the agenda                                   |
-| `contactId`       | string \| null     | No       | The contact's id, when it was picked from the contacts list                 |
-| `date`            | string             | Yes      | Day, as `YYYY-MM-DD`                                                        |
-| `time`            | string             | Yes      | Local time, as 24-hour `HH:mm`                                              |
-| `startsAt`        | string (date-time) | No       | When it starts, as a UTC instant. Written by the app from `date` and `time` |
-| `durationMinutes` | integer            | Yes      | Length in minutes                                                           |
-| `status`          | string             | Yes      | `pending`, `confirmed` or `cancelled`                                       |
-| `reason`          | string \| null     | No       | What the appointment is for                                                 |
-| `notes`           | string \| null     | No       | Internal notes                                                              |
-| `createdById`     | string             | No       | The user who booked it                                                      |
-| `createdByName`   | string             | No       | That user's name at the time of booking                                     |
-| `chatId`          | string             | No       | The conversation it was booked from, if any                                 |
+| Field             | Type               | Required | Notes                                                                                                 |
+| ----------------- | ------------------ | -------- | ----------------------------------------------------------------------------------------------------- |
+| `contactName`     | string             | Yes      | The person's name, as shown in the agenda                                                             |
+| `contactId`       | string \| null     | No       | The contact's id, when it was picked from the contacts list                                           |
+| `date`            | string             | Yes      | Day, as `YYYY-MM-DD`                                                                                  |
+| `time`            | string             | Yes      | Local time, as 24-hour `HH:mm`                                                                        |
+| `startsAt`        | string (date-time) | No       | When it starts, as a UTC instant. Written by the app from `date` and `time`                           |
+| `durationMinutes` | integer            | Yes      | Length in minutes                                                                                     |
+| `status`          | string             | No       | `pending`, `confirmed` or `cancelled`. A record without it (one the agent created) reads as `pending` |
+| `reason`          | string \| null     | No       | What the appointment is for                                                                           |
+| `notes`           | string \| null     | No       | Internal notes                                                                                        |
+| `createdById`     | string             | No       | The user who booked it                                                                                |
+| `createdByName`   | string             | No       | That user's name at the time of booking                                                               |
+| `chatId`          | string             | No       | The conversation it was booked from, if any                                                           |
+| `requestChatId`   | string             | No       | The conversation where the agent detected the booking. Written only by the agent                      |
 
 Queried and sorted by `startsAt` (the agenda's periods and order) and `status` (the filter and
 the counts). `startsAt` is ISO 8601 in UTC, written with `toISOString()`, because the platform
@@ -53,7 +54,7 @@ schema and the app never sends them back: `toData` in `src/services/modelApi.ts`
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
-  "required": ["contactName", "date", "time", "durationMinutes", "status"],
+  "required": ["contactName", "date", "time", "durationMinutes"],
   "additionalProperties": false,
   "properties": {
     "contactName": {
@@ -126,6 +127,11 @@ schema and the app never sends them back: `toData` in `src/services/modelApi.ts`
       "description": "Name of whoever booked it, at the time of booking",
       "type": "string"
     },
+    "requestChatId": {
+      "title": "Conversación de la solicitud",
+      "description": "Conversation where the agent detected the booking request; written only by the agent",
+      "type": "string"
+    },
     "chatId": {
       "title": "Conversación",
       "description": "Id of the conversation the appointment was booked from",
@@ -134,6 +140,41 @@ schema and the app never sends them back: `toData` in `src/services/modelApi.ts`
   }
 }
 ```
+
+### What agents may read and write
+
+```json
+{
+  "assistantQuery": {
+    "fields": ["date", "time", "startsAt", "durationMinutes", "status"],
+    "filter": [{ "field": "status", "op": "ne", "value": "cancelled" }]
+  },
+  "assistantWrite": {
+    "link": { "field": "requestChatId", "kind": "chat" },
+    "fields": ["contactName", "date", "time", "durationMinutes", "reason"]
+  }
+}
+```
+
+- **Reading.** An agent asked "is Thursday at 10:00 free?" sees when each appointment is, how
+  long it lasts and its state, never the person's name, the reason or the notes: agents ignore
+  who may see what, so they only get what anyone may know. Cancelled appointments are left out,
+  and so are the requests the agent itself created (they have no `status` yet).
+- **Writing.** The agent keeps **one record per conversation**: it finds it by `requestChatId`
+  and creates it when there is none. That is why the link is a field of its own and not
+  `chatId`: the app writes `chatId` on every appointment booked from a conversation, and with
+  two of them the agent would not know which to fill (and would write nothing).
+- **Why `status` is not required.** Every required property must be the link or a field the
+  agent writes, or the declaration is rejected. The agent does not decide whether an appointment
+  is confirmed: a person does, when reviewing it, and until then it reads as `pending`.
+- **What the app does with it.** Next to the conversation, the request shows above the agenda
+  with what is missing and the values the agent detected, marked with the time it wrote them.
+  It enters the agenda when someone reviews and books it: only then does it get `startsAt`.
+  A value the agent wrote stays marked until a person changes it; from then on the agent leaves
+  that field alone. The app never sends `assistantMeta`.
+- **Discarding a request** deletes it, so the agent can start a new one in that conversation.
+  Once a request is booked, it stays linked: if the person reschedules in the conversation, the
+  agent may update the fields it still holds, and the request shows again for review.
 
 ## When you change the model
 

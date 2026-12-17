@@ -45,6 +45,23 @@ export const appointmentsEs = {
   loadMore: 'Ver más citas',
   loadingMore: 'Cargando…',
   moreThan: (count: string) => `más de ${count}`,
+  assistant: {
+    detectedAt: (time: string) => `Detectado por el agente · ${time}`,
+    fieldLabels: {
+      contactName: 'Contacto',
+      date: 'Fecha',
+      time: 'Hora',
+      durationMinutes: 'Duración',
+      reason: 'Motivo',
+    },
+    fieldNames: { contactName: 'nombre', date: 'fecha', time: 'hora', durationMinutes: 'duración', reason: 'motivo' },
+    requestTitle: 'Cita detectada por el agente en esta conversación',
+    requestHint: 'Revísala y complétala para que entre en la agenda.',
+    missing: 'Falta',
+    review: 'Revisar y reservar',
+    discard: 'Descartar',
+    discardQuestion: '¿Descartar esta cita detectada?',
+  },
   emptyAgenda: {
     title: 'Todavía no hay citas',
     description: 'Cuando reserves la primera cita, aparecerá aquí agrupada por día.',
@@ -64,6 +81,7 @@ export const appointmentsEs = {
   },
   form: {
     createTitle: 'Nueva cita',
+    reviewTitle: 'Revisar la cita detectada',
     editTitle: 'Editar cita',
     contact: 'Contacto',
     contactPlaceholder: 'Nombre de la persona',

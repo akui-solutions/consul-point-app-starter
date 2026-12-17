@@ -61,22 +61,23 @@ It also works with `pnpm`. Requires Node.js 20 or later.
 
 ## What it shows
 
-| What the app does                               | What it teaches                                                  | Where it lives                                                  |
-| ----------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------- |
-| Opens in the user's language and theme          | Reading the context the platform hands over                      | `src/config/index.ts`, `src/App.tsx`                            |
-| Records who booked each appointment             | Getting the user's verified identity                             | `src/services/session.ts`                                       |
-| Saves, edits and deletes appointments           | Keeping records of its own in a data model                       | `src/services/modelApi.ts`, `MODELS.md`                         |
-| Lists upcoming and past days, page by page      | Asking the platform for filtered, sorted pages of records        | `hooks/useAppointments.ts`                                      |
-| Counts the appointments of each status          | Counting records without reading them                            | `hooks/useAppointments.ts`, `components/AgendaToolbar.tsx`      |
-| Suggests contacts while booking                 | Reading the organization's data with a permission                | `src/services/contactsService.ts`                               |
-| Books even without that permission              | Treating "no permission" as an unavailable feature, not an error | `hooks/useContacts.ts`, `components/ContactPicker.tsx`          |
-| Keeps working past half an hour                 | Renewing the session without reloading                           | `src/services/api.ts`, `src/services/sessionRefresh.ts`         |
-| Inserts the confirmation into the message       | Writing in the open conversation                                 | `src/services/parentSync.ts`, `features/appointments/index.tsx` |
-| Opens the contact's page                        | Navigating to a screen of the platform                           | `src/services/parentSync.ts`                                    |
-| Adds the appointment to an external calendar    | Opening a link in a new tab                                      | `components/AppointmentCard.tsx`                                |
-| Keeps your change when someone else saved first | Reapplying a change on the latest version of a record            | `hooks/useAppointments.ts`, `saveChange` in `modelApi.ts`       |
-| Says why a change was not saved                 | One message per error code, and the rejected fields in the form  | `utils/saveErrors.ts`, `components/AppointmentForm.tsx`         |
-| Never leaves the screen blank                   | Loading, empty, error, session-ended and no-context states       | `src/components/`                                               |
+| What the app does                               | What it teaches                                                    | Where it lives                                                    |
+| ----------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| Opens in the user's language and theme          | Reading the context the platform hands over                        | `src/config/index.ts`, `src/App.tsx`                              |
+| Records who booked each appointment             | Getting the user's verified identity                               | `src/services/session.ts`                                         |
+| Saves, edits and deletes appointments           | Keeping records of its own in a data model                         | `src/services/modelApi.ts`, `MODELS.md`                           |
+| Lists upcoming and past days, page by page      | Asking the platform for filtered, sorted pages of records          | `hooks/useAppointments.ts`                                        |
+| Counts the appointments of each status          | Counting records without reading them                              | `hooks/useAppointments.ts`, `components/AgendaToolbar.tsx`        |
+| Shows a booking the agent detected in the chat  | Records an agent fills from a conversation, and marking its values | `hooks/useAssistantRequest.ts`, `components/AssistantRequest.tsx` |
+| Suggests contacts while booking                 | Reading the organization's data with a permission                  | `src/services/contactsService.ts`                                 |
+| Books even without that permission              | Treating "no permission" as an unavailable feature, not an error   | `hooks/useContacts.ts`, `components/ContactPicker.tsx`            |
+| Keeps working past half an hour                 | Renewing the session without reloading                             | `src/services/api.ts`, `src/services/sessionRefresh.ts`           |
+| Inserts the confirmation into the message       | Writing in the open conversation                                   | `src/services/parentSync.ts`, `features/appointments/index.tsx`   |
+| Opens the contact's page                        | Navigating to a screen of the platform                             | `src/services/parentSync.ts`                                      |
+| Adds the appointment to an external calendar    | Opening a link in a new tab                                        | `components/AppointmentCard.tsx`                                  |
+| Keeps your change when someone else saved first | Reapplying a change on the latest version of a record              | `hooks/useAppointments.ts`, `saveChange` in `modelApi.ts`         |
+| Says why a change was not saved                 | One message per error code, and the rejected fields in the form    | `utils/saveErrors.ts`, `components/AppointmentForm.tsx`           |
+| Never leaves the screen blank                   | Loading, empty, error, session-ended and no-context states         | `src/components/`                                                 |
 
 Paths starting with `hooks/` and `components/` are inside `src/features/appointments/`.
 
@@ -166,6 +167,10 @@ The base already follows them. Keep them in mind as you change it:
   a bookmark comes back (`isLastPage`). `sort` takes one field, so the agenda stores when each
   appointment starts in a single UTC field, `startsAt`, written on every save. Counts use
   `count`, which stops at 10,000: with `capped` it shows "more than 10,000", never the number.
+- **A record the agent filled may be incomplete.** With `assistantWrite`, an agent creates a
+  record with only what it detected, so required fields may be missing. Show it, mark the values
+  it wrote (from `assistantMeta`, which only the server writes and the app never sends) and let
+  a person complete it before saving. See "What agents may read and write" in `MODELS.md`.
 - **Failures are told apart by `code`, never by status or message.** `MODEL_ERROR` lists the
   codes. The two `409`s mean different things: `MINI_APP_RECORD_CONFLICT` is someone saving
   first; `MODEL_SCHEMA_UNUSABLE` is a broken model declaration, which is never retried and whose
