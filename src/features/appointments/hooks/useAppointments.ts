@@ -12,6 +12,7 @@ import {
   type RecordQuery,
 } from '@/services/modelApi';
 import {
+  APPOINTMENT_MODEL,
   APPOINTMENT_STATUSES,
   type AgendaScope,
   type Appointment,
@@ -24,8 +25,7 @@ import {
 import { startOfLocalDay, startsAtOf } from '../utils/dates';
 import { classifySaveError } from '../utils/saveErrors';
 
-// Name of the collection in the application's settings. It cannot change once created.
-const MODEL = 'appointment';
+const MODEL = APPOINTMENT_MODEL;
 
 export const PAGE_SIZE = 25;
 
@@ -79,6 +79,12 @@ function inView(appointment: Appointment, scope: AgendaScope, status: StatusFilt
 // Every save recomputes `startsAt` from the day and time it carries.
 export function withStartsAt<T extends { date?: string; time?: string; startsAt?: string }>(data: T): T {
   return data.date && data.time ? { ...data, startsAt: startsAtOf({ date: data.date, time: data.time }) } : data;
+}
+
+// Whoever saves a request from the public link has handled it: it leaves the
+// requests and, with its start, enters the agenda.
+export function handled<T extends { publicRequest?: boolean | null }>(data: T): T {
+  return data.publicRequest ? { ...data, publicRequest: null } : data;
 }
 
 // The fields the user changed in the form, against the record they opened.
@@ -246,10 +252,12 @@ export function useAppointments(
         // What is saved is complete: the form does not send an incomplete record.
         const saved = await saveChange<AppointmentRecord>(MODEL, appointment, (current) => {
           base = current;
-          return withStartsAt(change(current));
+          return handled(withStartsAt(change(current)));
         });
         place(saved as Appointment);
-        logHistory(saved._id, action, historyChanges(base, saved));
+        // A request from the link has no status yet, and reads as pending.
+        const before = base.publicRequest ? { ...base, status: statusOf(base) } : base;
+        logHistory(saved._id, action, historyChanges(before, saved));
       } catch (error) {
         refreshIfStale(error);
         throw error;
@@ -261,8 +269,9 @@ export function useAppointments(
   const update = useCallback(
     (appointment: AppointmentRecord, draft: AppointmentDraft) => {
       const changes = changedFields(appointment, draft);
-      // A record without a status is one the agent created: this books it.
-      const action = appointment.status ? 'UPDATED' : 'AGENT_REQUEST_BOOKED';
+      // A record the agent created has no status until someone books it. A
+      // request from a public link has none either, but no agent detected it.
+      const action = !appointment.status && appointment.requestChatId ? 'AGENT_REQUEST_BOOKED' : 'UPDATED';
       return save(appointment, action, (current) => ({ ...toData(current), ...changes }));
     },
     [save]

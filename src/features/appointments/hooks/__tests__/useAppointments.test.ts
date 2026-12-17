@@ -273,6 +273,40 @@ describe('useAppointments: history', () => {
     expect(logged()[1]).toEqual({ recordId: 'a1', modelName: 'appointment', action: 'DELETED' });
   });
 
+  it('handles a request from the public link: it gets a status and a start, and leaves the requests', async () => {
+    const { result } = await renderLoaded();
+    const { status: _none, startsAt: _noStart, ...request } = { ...stored, _id: 'p1', publicRequest: true };
+    writes = [json(200, { ...request, _rev: '2-b', status: 'confirmed', publicRequest: null })];
+
+    await act(() => result.current.setStatus(request as Appointment, 'confirmed'));
+
+    const { data } = bodyOf(puts()[0]);
+    expect(data).toMatchObject({
+      status: 'confirmed',
+      publicRequest: null,
+      startsAt: startsAtOf({ date: request.date, time: request.time }),
+    });
+    await waitFor(() => expect(logged()).toHaveLength(1));
+    // It read as pending, and no agent detected it.
+    expect(logged()[0]).toMatchObject({
+      recordId: 'p1',
+      action: 'STATUS_CHANGED',
+      changes: [{ field: 'status', before: 'pending', after: 'confirmed' }],
+    });
+  });
+
+  it('logs the review of a request from the link as an edit, not as the agent’s', async () => {
+    const { result } = await renderLoaded();
+    const { status: _none, ...request } = { ...stored, _id: 'p2', publicRequest: true };
+    writes = [json(200, { ...request, _rev: '2-b', status: 'pending', publicRequest: null })];
+
+    await act(() => result.current.update(request, { ...toData(request), status: 'pending' }));
+
+    expect(bodyOf(puts()[0]).data.publicRequest).toBeNull();
+    await waitFor(() => expect(logged()).toHaveLength(1));
+    expect(logged()[0]).toMatchObject({ recordId: 'p2', action: 'UPDATED' });
+  });
+
   it('keeps the change when the log fails, and says so', async () => {
     const { result } = await renderLoaded();
     writes = [json(200, { ...stored, _rev: '2-b', status: 'confirmed' })];

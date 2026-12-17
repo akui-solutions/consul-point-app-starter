@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { modelApi } from '@/services/modelApi';
-import type { AppointmentRecord } from '../types';
+import { APPOINTMENT_MODEL, type AppointmentRecord } from '../types';
 import { needsReview } from '../utils/assistant';
 
-const MODEL = 'appointment';
+const MODEL = APPOINTMENT_MODEL;
 
 // The booking request the agent detected in this conversation, while it
 // still needs a person: the agent keeps one record per conversation, linked

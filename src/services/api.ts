@@ -31,7 +31,7 @@ export const isSessionExpired = (error: unknown): boolean =>
 // the request is replayed once. The server did nothing with the rejected
 // request, so replaying it is safe even for writes.
 export async function sessionFetch(path: string, init: RequestInit = {}, retryOnExpiry = true): Promise<Response> {
-  const { token, apiBaseUrl, miniAppId } = getConfig();
+  const { token, apiBaseUrl, miniAppId, publicView } = getConfig();
 
   if (!apiBaseUrl || !token) {
     throw new Error('NO_CONTEXT');
@@ -41,7 +41,8 @@ export async function sessionFetch(path: string, init: RequestInit = {}, retryOn
     ...init,
     headers: {
       Authorization: `Bearer ${token}`,
-      'X-mini-app-id': miniAppId,
+      // A public session already names its app; the header is for the platform's own sessions.
+      ...(publicView ? {} : { 'X-mini-app-id': miniAppId }),
       ...(init.headers ?? {}),
     },
   });

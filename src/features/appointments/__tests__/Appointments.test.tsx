@@ -38,6 +38,7 @@ const config: AppConfig = {
   token: null,
   syncEnabled: false,
   storageKey: 'miniapp_data_test-app',
+  publicView: null,
 };
 
 const SLOW = { timeout: 4000 };
@@ -202,6 +203,29 @@ describe('Appointments', () => {
     );
     await userEvent.click(booked.getByRole('button', { name: /More actions/ }));
     expect(screen.getByRole('menuitem', { name: 'View contact' })).toBeTruthy();
+  });
+
+  it('keeps the requests from the public link out of the agenda until someone handles them', async () => {
+    await renderAgenda();
+    const block = within(await screen.findByRole('region', { name: /Requests from the link/ }, SLOW));
+    expect(block.getByRole('heading', { name: /\(2\)/ })).toBeTruthy();
+    const agenda = () => screen.getAllByRole('article').map((article) => article.textContent ?? '');
+    expect(agenda().some((text) => text.includes('Irene Castaño Vidal'))).toBe(false);
+
+    await userEvent.click(
+      within(block.getByRole('group', { name: 'Irene Castaño Vidal' })).getByRole('button', { name: 'Confirm' })
+    );
+
+    const booked = within(
+      (await screen.findByText('Irene Castaño Vidal', { selector: 'h3' }, SLOW)).closest('article') as HTMLElement
+    );
+    expect(booked.getByText('Confirmed')).toBeTruthy();
+    await vi.waitFor(() => expect(block.getByRole('heading', { name: /\(1\)/ })).toBeTruthy(), SLOW);
+
+    await userEvent.click(
+      within(block.getByRole('group', { name: 'Hugo Benítez Roca' })).getByRole('button', { name: 'Reject' })
+    );
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: /Requests from the link/ })).toBeNull(), SLOW);
   });
 
   it('asks before deleting', async () => {

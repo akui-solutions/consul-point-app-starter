@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityError, listActivity, type ActivityEntry } from '@/services/activityLog';
+import { APPOINTMENT_MODEL } from '../types';
 
-const MODEL = 'appointment';
+const MODEL = APPOINTMENT_MODEL;
 const PAGE_SIZE = 20;
 
 export type HistoryState = 'loading' | 'ready' | 'error' | 'gone';
