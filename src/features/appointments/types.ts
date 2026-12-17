@@ -17,6 +17,8 @@ export interface Appointment extends BaseDoc {
   /** Local time, HH:mm (24 h). */
   time: string;
   durationMinutes: number;
+  /** When it starts, as a UTC instant (ISO 8601). Written by the app from date and time; the agenda is queried and sorted by it. */
+  startsAt?: string;
   status: AppointmentStatus;
   reason?: string | null;
   notes?: string | null;

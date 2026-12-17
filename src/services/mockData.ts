@@ -109,6 +109,15 @@ function isoDay(offset: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+// The instant the appointment starts, in UTC: what the agenda queries and sorts by.
+function startsAt(offset: number, time: string): string {
+  const [hours, minutes] = time.split(':').map(Number);
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  d.setHours(hours, minutes, 0, 0);
+  return d.toISOString();
+}
+
 function isoInstant(offset: number): string {
   const d = new Date();
   d.setDate(d.getDate() + offset);
@@ -127,6 +136,7 @@ export function buildMockAppointments(language: string): Record<string, unknown>
       contactName: `${contact.firstName} ${contact.lastName}`,
       date: isoDay(seed.dayOffset),
       time: seed.time,
+      startsAt: startsAt(seed.dayOffset, seed.time),
       durationMinutes: seed.durationMinutes,
       status: seed.status,
       reason: seed.reason[lang],

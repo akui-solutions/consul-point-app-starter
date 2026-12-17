@@ -1,4 +1,6 @@
 import { PlusIcon } from '@phosphor-icons/react';
+import { useLocale } from '@/i18n';
+import type { CountResult } from '@/services/modelApi';
 import { useTranslation } from '../i18n';
 import { APPOINTMENT_STATUSES, type AgendaScope, type StatusFilterValue } from '../types';
 
@@ -7,7 +9,8 @@ interface AgendaToolbarProps {
   onScopeChange: (scope: AgendaScope) => void;
   status: StatusFilterValue;
   onStatusChange: (status: StatusFilterValue) => void;
-  counts: Record<StatusFilterValue, number>;
+  // Null while they load, or if counting failed: the chips show no number.
+  counts: Record<StatusFilterValue, CountResult> | null;
   // Hidden while there is nothing to filter.
   showFilters: boolean;
   onCreate?: () => void;
@@ -28,6 +31,10 @@ export function AgendaToolbar({
   onCreate,
 }: AgendaToolbarProps) {
   const t = useTranslation();
+  const locale = useLocale();
+  // The platform stops counting at 10,000 and says so: never show it as the number.
+  const formatCount = ({ count, capped }: CountResult) =>
+    capped ? t.moreThan(count.toLocaleString(locale)) : count.toLocaleString(locale);
   const statusLabel = (value: StatusFilterValue) => (value === 'all' ? t.status.all : t.statusPlural[value]);
 
   return (
@@ -78,7 +85,7 @@ export function AgendaToolbar({
               }`}
             >
               {statusLabel(value)}
-              <span className="tabular-nums opacity-70">{counts[value]}</span>
+              {counts ? <span className="tabular-nums opacity-70">{formatCount(counts[value])}</span> : null}
             </button>
           ))}
         </div>

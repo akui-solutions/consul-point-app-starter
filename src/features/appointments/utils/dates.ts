@@ -28,8 +28,16 @@ export function endOf(appointment: Pick<Appointment, 'date' | 'time' | 'duration
   return new Date(startOf(appointment).getTime() + appointment.durationMinutes * 60_000);
 }
 
-export function isPast(appointment: Appointment, now: Date): boolean {
-  return endOf(appointment).getTime() < now.getTime();
+// The instant an appointment starts, in UTC (ISO 8601 ending in Z). Stored in
+// `startsAt` so the agenda can be queried and sorted by date and time with a
+// single field: the platform compares dates as text.
+export function startsAtOf(appointment: Pick<Appointment, 'date' | 'time'>): string {
+  return startOf(appointment).toISOString();
+}
+
+// The user's local midnight of `now`, as the UTC instant the platform compares.
+export function startOfLocalDay(now: Date): string {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
 }
 
 export function dayOffsetFromToday(isoDay: string, now: Date): number {
@@ -59,11 +67,11 @@ export function formatTime(time: string, locale: Locale): string {
 }
 
 // Upcoming days run forward from today; past days run backward from yesterday.
-export function groupByDay(appointments: Appointment[], scope: AgendaScope, now: Date): DayGroup[] {
+// The platform already returns them in that order; sorting again keeps the
+// order when the app adds or changes one without asking for the page again.
+export function groupByDay(appointments: Appointment[], scope: AgendaScope): DayGroup[] {
   const direction = scope === 'upcoming' ? 1 : -1;
-  const sorted = appointments
-    .filter((appointment) => isPast(appointment, now) === (scope === 'past'))
-    .sort((a, b) => direction * (startOf(a).getTime() - startOf(b).getTime()));
+  const sorted = [...appointments].sort((a, b) => direction * (startOf(a).getTime() - startOf(b).getTime()));
 
   const groups: DayGroup[] = [];
   for (const appointment of sorted) {

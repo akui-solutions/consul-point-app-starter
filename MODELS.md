@@ -21,19 +21,26 @@ An appointment booked for a contact: when it is, how long it lasts and what stat
 | `assistantWrite` | none                                                               |
 | History          | no                                                                 |
 
-| Field             | Type           | Required | Notes                                                       |
-| ----------------- | -------------- | -------- | ----------------------------------------------------------- |
-| `contactName`     | string         | Yes      | The person's name, as shown in the agenda                   |
-| `contactId`       | string \| null | No       | The contact's id, when it was picked from the contacts list |
-| `date`            | string         | Yes      | Day, as `YYYY-MM-DD`                                        |
-| `time`            | string         | Yes      | Local time, as 24-hour `HH:mm`                              |
-| `durationMinutes` | integer        | Yes      | Length in minutes                                           |
-| `status`          | string         | Yes      | `pending`, `confirmed` or `cancelled`                       |
-| `reason`          | string \| null | No       | What the appointment is for                                 |
-| `notes`           | string \| null | No       | Internal notes                                              |
-| `createdById`     | string         | No       | The user who booked it                                      |
-| `createdByName`   | string         | No       | That user's name at the time of booking                     |
-| `chatId`          | string         | No       | The conversation it was booked from, if any                 |
+| Field             | Type               | Required | Notes                                                                       |
+| ----------------- | ------------------ | -------- | --------------------------------------------------------------------------- |
+| `contactName`     | string             | Yes      | The person's name, as shown in the agenda                                   |
+| `contactId`       | string \| null     | No       | The contact's id, when it was picked from the contacts list                 |
+| `date`            | string             | Yes      | Day, as `YYYY-MM-DD`                                                        |
+| `time`            | string             | Yes      | Local time, as 24-hour `HH:mm`                                              |
+| `startsAt`        | string (date-time) | No       | When it starts, as a UTC instant. Written by the app from `date` and `time` |
+| `durationMinutes` | integer            | Yes      | Length in minutes                                                           |
+| `status`          | string             | Yes      | `pending`, `confirmed` or `cancelled`                                       |
+| `reason`          | string \| null     | No       | What the appointment is for                                                 |
+| `notes`           | string \| null     | No       | Internal notes                                                              |
+| `createdById`     | string             | No       | The user who booked it                                                      |
+| `createdByName`   | string             | No       | That user's name at the time of booking                                     |
+| `chatId`          | string             | No       | The conversation it was booked from, if any                                 |
+
+Queried and sorted by `startsAt` (the agenda's periods and order) and `status` (the filter and
+the counts). `startsAt` is ISO 8601 in UTC, written with `toISOString()`, because the platform
+compares dates as text. A sorted query leaves out the records without the sort field, so the app
+writes `startsAt` on every save. Records saved before it existed do not show in the agenda until
+they are saved again.
 
 The fields that can be cleared accept `null`: an edit that leaves a field out keeps its stored
 value, so clearing one means sending `null`.
@@ -72,6 +79,12 @@ schema and the app never sends them back: `toData` in `src/services/modelApi.ts`
       "description": "Local start time, as 24-hour HH:mm",
       "type": "string",
       "pattern": "^\\d{2}:\\d{2}$"
+    },
+    "startsAt": {
+      "title": "Inicio",
+      "description": "When the appointment starts, as a UTC instant (ISO 8601)",
+      "type": "string",
+      "format": "date-time"
     },
     "durationMinutes": {
       "title": "Duración (min)",
