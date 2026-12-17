@@ -19,8 +19,9 @@ export function getSessionUser(): Promise<SessionUser> {
     });
   }
 
-  const { token, miniAppId } = getConfig();
-  if (!token) return Promise.resolve({ id: null, name: null });
+  const { token, miniAppId, publicView } = getConfig();
+  // A visitor from a public link has no account: there is no one to ask about.
+  if (!token || publicView) return Promise.resolve({ id: null, name: null });
   if (cached?.token === token) return cached.promise;
 
   const promise = apiCall<{ userId?: unknown; userName?: unknown }>(

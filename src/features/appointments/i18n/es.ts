@@ -62,6 +62,16 @@ export const appointmentsEs = {
     discard: 'Descartar',
     discardQuestion: '¿Descartar esta cita detectada?',
   },
+  publicRequests: {
+    title: 'Solicitudes desde el enlace',
+    hint: 'Las han pedido desde el enlace público. Entran en la agenda cuando las confirmas, las revisas o las rechazas.',
+    confirm: 'Confirmar',
+    review: 'Revisar',
+    reject: 'Rechazar',
+    more: 'Ver más solicitudes',
+    error: 'No se han podido cargar las solicitudes del enlace.',
+    retry: 'Reintentar',
+  },
   history: {
     open: 'Ver historial',
     title: 'Historial de la cita',
@@ -160,6 +170,43 @@ export const appointmentsEs = {
       `Hola ${name}, tu cita del ${day} a las ${time} fue cancelada. Si quieres reprogramarla, escríbenos por aquí.`,
     reason: (reason: string) => `Motivo: ${reason}.`,
     duration: (minutes: number) => `Duración aproximada: ${minutes} minutos.`,
+  },
+  booking: {
+    title: 'Pedir cita',
+    intro: 'Elige el día y la hora que prefieras. Te confirmaremos la cita lo antes posible.',
+    name: 'Nombre y apellidos',
+    namePlaceholder: 'Tu nombre',
+    dateInPast: 'Elige un día y una hora a partir de ahora.',
+    reasonPlaceholder: 'Por ejemplo: primera consulta',
+    submit: 'Pedir cita',
+    sending: 'Enviando…',
+    sent: {
+      title: 'Solicitud enviada',
+      message: (day: string, time: string) =>
+        `Has pedido cita para el ${day} a las ${time}. Te confirmaremos la cita lo antes posible.`,
+      another: 'Pedir otra cita',
+    },
+    errors: {
+      rejected: 'Revisa los datos e inténtalo de nuevo.',
+      config: 'No se ha podido enviar por un problema de configuración. Avisa a quien te compartió el enlace.',
+      send: 'No se ha podido enviar la solicitud. Inténtalo de nuevo en unos minutos.',
+    },
+    unavailable: {
+      title: 'Este enlace ya no está disponible',
+      description: 'Pide un enlace nuevo a quien te lo compartió.',
+    },
+    expired: {
+      title: 'La sesión ha terminado',
+      description: 'Por seguridad, la sesión se cierra tras un tiempo. Vuelve a abrir el enlace para pedir tu cita.',
+    },
+    noContext: {
+      title: 'Abre esta página desde su enlace',
+      description: 'Aquí no hay una sesión activa. Usa el enlace que te compartieron.',
+    },
+    unknownView: {
+      title: 'Esta página no existe',
+      description: 'El enlace apunta a una pantalla que la aplicación no tiene. Avisa a quien te lo compartió.',
+    },
   },
   calendarTitle: (name: string) => `Cita con ${name}`,
 };

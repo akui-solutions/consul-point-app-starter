@@ -180,6 +180,33 @@ function buildAgentRequest(lang: 'es' | 'en'): Record<string, unknown> {
   };
 }
 
+// Requests visitors sent from the public link that nobody has handled yet: no
+// status and no start, as the public view stores them.
+function buildLinkRequests(lang: 'es' | 'en'): Record<string, unknown>[] {
+  const requests = [
+    {
+      name: 'Irene Castaño Vidal',
+      day: 1,
+      time: '12:30',
+      reason: { es: 'Primera consulta', en: 'First consultation' },
+    },
+    { name: 'Hugo Benítez Roca', day: 4, time: '09:00', reason: null },
+  ];
+  return requests.map((request, index) => ({
+    _id: `link-request-${index + 1}`,
+    _rev: '1-demo',
+    contactName: request.name,
+    date: isoDay(request.day),
+    time: request.time,
+    durationMinutes: 30,
+    ...(request.reason ? { reason: request.reason[lang] } : {}),
+    publicRequest: true,
+    tenantId: 'demo-org',
+    createdAt: isoInstant(-index),
+    publicOrigin: { viewKey: 'booking', linkId: 'demo-link' },
+  }));
+}
+
 // Dates are relative to today so the demo always has past, present and future.
 export function buildMockAppointments(language: string): Record<string, unknown>[] {
   const lang = language === 'en' ? 'en' : 'es';
@@ -207,7 +234,7 @@ export function buildMockAppointments(language: string): Record<string, unknown>
       ...(seed.reasonByAgent ? { assistantMeta: { fields: { reason: agentMark(90) } } } : {}),
     };
   });
-  return [...booked, buildAgentRequest(lang)];
+  return [...booked, buildAgentRequest(lang), ...buildLinkRequests(lang)];
 }
 
 // An invented colleague, so the demo history shows more than one person.

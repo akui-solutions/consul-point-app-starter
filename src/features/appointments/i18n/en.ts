@@ -57,6 +57,16 @@ export const appointmentsEn: AppointmentsTranslations = {
     discard: 'Discard',
     discardQuestion: 'Discard this detected appointment?',
   },
+  publicRequests: {
+    title: 'Requests from the link',
+    hint: 'Asked for from the public link. They enter the agenda once you confirm, review or reject them.',
+    confirm: 'Confirm',
+    review: 'Review',
+    reject: 'Reject',
+    more: 'Show more requests',
+    error: 'The requests from the link could not be loaded.',
+    retry: 'Try again',
+  },
   history: {
     open: 'View history',
     title: 'Appointment history',
@@ -155,6 +165,43 @@ export const appointmentsEn: AppointmentsTranslations = {
       `Hi ${name}, your appointment on ${day} at ${time} was cancelled. If you would like to reschedule, reply here.`,
     reason: (reason: string) => `Reason: ${reason}.`,
     duration: (minutes: number) => `Approximate duration: ${minutes} minutes.`,
+  },
+  booking: {
+    title: 'Request an appointment',
+    intro: 'Choose the day and time you prefer. We will confirm the appointment as soon as possible.',
+    name: 'Full name',
+    namePlaceholder: 'Your name',
+    dateInPast: 'Choose a day and time from now on.',
+    reasonPlaceholder: 'For example: first consultation',
+    submit: 'Request appointment',
+    sending: 'Sending…',
+    sent: {
+      title: 'Request sent',
+      message: (day: string, time: string) =>
+        `You requested an appointment on ${day} at ${time}. We will confirm it as soon as possible.`,
+      another: 'Request another appointment',
+    },
+    errors: {
+      rejected: 'Check the details and try again.',
+      config: 'It could not be sent because of a configuration problem. Let whoever shared the link know.',
+      send: 'The request could not be sent. Try again in a few minutes.',
+    },
+    unavailable: {
+      title: 'This link is no longer available',
+      description: 'Ask whoever shared it with you for a new link.',
+    },
+    expired: {
+      title: 'The session ended',
+      description: 'For security, the session closes after a while. Open the link again to request your appointment.',
+    },
+    noContext: {
+      title: 'Open this page from its link',
+      description: 'There is no active session here. Use the link you were given.',
+    },
+    unknownView: {
+      title: 'This page does not exist',
+      description: 'The link points to a screen the application does not have. Let whoever shared it know.',
+    },
   },
   calendarTitle: (name: string) => `Appointment with ${name}`,
 };

@@ -4,6 +4,9 @@ import type { BaseDoc, DocData } from '@/services/modelApi';
 export const APPOINTMENT_STATUSES = ['pending', 'confirmed', 'cancelled'] as const;
 export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
 
+// Name of the collection in the application's settings. It cannot change once created.
+export const APPOINTMENT_MODEL = 'appointment';
+
 export const DURATION_OPTIONS = [15, 30, 45, 60, 90] as const;
 
 // Mirrors the `appointment` data model in MODELS.md. Keep both in step.
@@ -27,6 +30,8 @@ export interface Appointment extends BaseDoc {
   chatId?: string;
   /** The conversation where the agent detected a booking request. Written only by the agent. */
   requestChatId?: string;
+  /** A request from the public link nobody has handled yet. Written by the public view; cleared (null) on the first save. */
+  publicRequest?: boolean | null;
 }
 
 // What the app sends: the record without the keys the server owns.
@@ -41,9 +46,17 @@ export const ASSISTANT_FIELDS = ['contactName', 'date', 'time', 'durationMinutes
 export type AppointmentRecord = Omit<Appointment, 'contactName' | 'date' | 'time' | 'durationMinutes' | 'status'> &
   Partial<Pick<Appointment, 'contactName' | 'date' | 'time' | 'durationMinutes' | 'status'>>;
 
-// A record without a status was created by the agent and nobody has booked
-// it yet: it reads as pending.
+// A record without a status was created by the agent or requested from a
+// public link, and nobody has booked or confirmed it yet: it reads as pending.
 export const statusOf = (record: Pick<AppointmentRecord, 'status'>): AppointmentStatus => record.status ?? 'pending';
+
+// What a visitor fills in from the public booking view. The view's
+// `create.fields` must list exactly these keys: never the status, which a
+// visitor cannot set, nor `startsAt`, which puts an appointment in the agenda.
+export type BookingRequest = Pick<
+  Appointment,
+  'contactName' | 'date' | 'time' | 'durationMinutes' | 'reason' | 'publicRequest'
+>;
 
 export type AgendaScope = 'upcoming' | 'past';
 export type StatusFilterValue = 'all' | AppointmentStatus;

@@ -55,34 +55,59 @@ yarn dev:mock
 ```
 
 Open the address the terminal prints. To try the variants, add parameters to the address:
-`?theme=dark`, `?language=en`.
+`?theme=dark`, `?language=en`. To see the public screen a visitor opens from a link, add
+`?publicRoute=/public/booking`.
 
 It also works with `pnpm`. Requires Node.js 20 or later.
 
 ## What it shows
 
-| What the app does                                | What it teaches                                                      | Where it lives                                                    |
-| ------------------------------------------------ | -------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Opens in the user's language and theme           | Reading the context the platform hands over                          | `src/config/index.ts`, `src/App.tsx`                              |
-| Records who booked each appointment              | Getting the user's verified identity                                 | `src/services/session.ts`                                         |
-| Saves, edits and deletes appointments            | Keeping records of its own in a data model                           | `src/services/modelApi.ts`, `MODELS.md`                           |
-| Lists upcoming and past days, page by page       | Asking the platform for filtered, sorted pages of records            | `hooks/useAppointments.ts`                                        |
-| Counts the appointments of each status           | Counting records without reading them                                | `hooks/useAppointments.ts`, `components/AgendaToolbar.tsx`        |
-| Shows a booking the agent detected in the chat   | Records an agent fills from a conversation, and marking its values   | `hooks/useAssistantRequest.ts`, `components/AssistantRequest.tsx` |
-| Shows who did what to each appointment, and when | Writing and reading the platform activity log, without personal data | `src/services/activityLog.ts`, `components/ActivityHistory.tsx`   |
-| Suggests contacts while booking                  | Reading the organization's data with a permission                    | `src/services/contactsService.ts`                                 |
-| Books even without that permission               | Treating "no permission" as an unavailable feature, not an error     | `hooks/useContacts.ts`, `components/ContactPicker.tsx`            |
-| Creates a contact from a name that is not one    | Asking the platform to open its own form, and waiting for the answer | `requestContactCreation` in `parentSync.ts`, `ContactPicker.tsx`  |
-| Shows each contact's photo, or the initials      | Downloading images with the session, once per contact                | `src/services/contactImagesService.ts`, `ContactAvatar.tsx`       |
-| Keeps working past half an hour                  | Renewing the session without reloading                               | `src/services/api.ts`, `src/services/sessionRefresh.ts`           |
-| Inserts the confirmation into the message        | Writing in the open conversation                                     | `src/services/parentSync.ts`, `features/appointments/index.tsx`   |
-| Opens the contact's page                         | Navigating to a screen of the platform                               | `src/services/parentSync.ts`                                      |
-| Adds the appointment to an external calendar     | Opening a link in a new tab                                          | `components/AppointmentCard.tsx`                                  |
-| Keeps your change when someone else saved first  | Reapplying a change on the latest version of a record                | `hooks/useAppointments.ts`, `saveChange` in `modelApi.ts`         |
-| Says why a change was not saved                  | One message per error code, and the rejected fields in the form      | `utils/saveErrors.ts`, `components/AppointmentForm.tsx`           |
-| Never leaves the screen blank                    | Loading, empty, error, session-ended and no-context states           | `src/components/`                                                 |
+| What the app does                                | What it teaches                                                      | Where it lives                                                       |
+| ------------------------------------------------ | -------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Opens in the user's language and theme           | Reading the context the platform hands over                          | `src/config/index.ts`, `src/App.tsx`                                 |
+| Records who booked each appointment              | Getting the user's verified identity                                 | `src/services/session.ts`                                            |
+| Saves, edits and deletes appointments            | Keeping records of its own in a data model                           | `src/services/modelApi.ts`, `MODELS.md`                              |
+| Lists upcoming and past days, page by page       | Asking the platform for filtered, sorted pages of records            | `hooks/useAppointments.ts`                                           |
+| Counts the appointments of each status           | Counting records without reading them                                | `hooks/useAppointments.ts`, `components/AgendaToolbar.tsx`           |
+| Shows a booking the agent detected in the chat   | Records an agent fills from a conversation, and marking its values   | `hooks/useAssistantRequest.ts`, `components/AssistantRequest.tsx`    |
+| Shows who did what to each appointment, and when | Writing and reading the platform activity log, without personal data | `src/services/activityLog.ts`, `components/ActivityHistory.tsx`      |
+| Suggests contacts while booking                  | Reading the organization's data with a permission                    | `src/services/contactsService.ts`                                    |
+| Books even without that permission               | Treating "no permission" as an unavailable feature, not an error     | `hooks/useContacts.ts`, `components/ContactPicker.tsx`               |
+| Creates a contact from a name that is not one    | Asking the platform to open its own form, and waiting for the answer | `requestContactCreation` in `parentSync.ts`, `ContactPicker.tsx`     |
+| Shows each contact's photo, or the initials      | Downloading images with the session, once per contact                | `src/services/contactImagesService.ts`, `ContactAvatar.tsx`          |
+| Lets people without an account request one       | A public view: one screen, opened from a link, with limited data     | `src/features/appointments/public/`, `src/services/publicRuntime.ts` |
+| Keeps working past half an hour                  | Renewing the session without reloading                               | `src/services/api.ts`, `src/services/sessionRefresh.ts`              |
+| Inserts the confirmation into the message        | Writing in the open conversation                                     | `src/services/parentSync.ts`, `features/appointments/index.tsx`      |
+| Opens the contact's page                         | Navigating to a screen of the platform                               | `src/services/parentSync.ts`                                         |
+| Adds the appointment to an external calendar     | Opening a link in a new tab                                          | `components/AppointmentCard.tsx`                                     |
+| Keeps your change when someone else saved first  | Reapplying a change on the latest version of a record                | `hooks/useAppointments.ts`, `saveChange` in `modelApi.ts`            |
+| Says why a change was not saved                  | One message per error code, and the rejected fields in the form      | `utils/saveErrors.ts`, `components/AppointmentForm.tsx`              |
+| Never leaves the screen blank                    | Loading, empty, error, session-ended and no-context states           | `src/components/`                                                    |
 
 Paths starting with `hooks/` and `components/` are inside `src/features/appointments/`.
+
+## Public views
+
+An app installed from the Store can offer screens to people without an account, such as a
+form. The organization turns each one on and shares links to it; whoever opens a link sees only
+that screen, full size, with no ConsulPoint around it.
+
+- **How the app knows.** The context then carries `publicView` (`{ key, route, params }`), read
+  by `getConfig()` as `config.publicView`. `App.tsx` shows the screen of `publicView.route`
+  instead of the agenda. `params` comes from the link's address: use it to preselect something,
+  never to decide what is read or written.
+- **What it can do.** Only what the view declares (see [`MODELS.md`](MODELS.md)): it calls
+  `publicRuntime` (`/mini-app-public-runtime/...`), never `modelApi`, and there is no user, so
+  `getSessionUser` returns no one without asking.
+- **The session.** It lasts 30 minutes and is renewed as in the platform, by `sessionFetch`. A
+  `404` means the link no longer works: say so and do not retry.
+- **No platform around it.** There is no conversation, no ConsulPoint page to open and no way
+  to open other windows: `parentSync` and `openExternalUrl` do nothing useful there.
+- **What a visitor sends waits for a person.** A request arrives without a status (a visitor
+  cannot confirm their own appointment) and without a start, so it stays out of the agenda. The
+  agenda lists the pending ones above it, found by `publicRequest`, and they enter it once
+  someone confirms, reviews or rejects them (`components/PublicRequests.tsx`). To try it,
+  `yarn dev:mock` starts with two of them.
 
 ## Structure
 
@@ -153,6 +178,8 @@ The base already follows them. Keep them in mind as you change it:
   is stored in the platform.
 - **External links open through `openExternalUrl`**; inside the platform the app cannot open
   windows by itself.
+- **A public view sees only what it declares.** Its screens call `publicRuntime`, list in
+  `create.fields` exactly what they send, and never rely on the link's `params` for access.
 - **Do not set `base` in `vite.config.ts`**, and use `HashRouter` if you add more screens: the
   app is served from a single address.
 - **`sessionRefresh.ts` is used as is.** Its tests, and those of `parentSync.ts`, pin how the

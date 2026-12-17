@@ -1,3 +1,14 @@
+// Present only when the app is opened from a public link: a visitor with no
+// account, one screen of the app and a session that can do only what that
+// view declares.
+export interface PublicView {
+  key: string;
+  route: string;
+  // From the link's address, set by the visitor: use them to preselect, never
+  // to decide what can be read or written.
+  params: Record<string, string>;
+}
+
 interface MiniAppParams {
   language?: string;
   theme?: string;
@@ -8,6 +19,7 @@ interface MiniAppParams {
   applicationId?: string;
   chatId?: string;
   aiResponseEnabled?: string;
+  publicView?: unknown;
 }
 
 declare global {
@@ -28,6 +40,8 @@ function getUrlParams(): MiniAppParams {
     folderId: p.get('folderId') ?? undefined,
     applicationId: p.get('applicationId') ?? undefined,
     chatId: p.get('chatId') ?? undefined,
+    // ?publicRoute=/public/booking opens a public view, as a link would.
+    publicView: p.get('publicRoute') ? { key: 'dev', route: p.get('publicRoute'), params: {} } : undefined,
   };
 }
 
@@ -42,7 +56,25 @@ function getEnvParams(): MiniAppParams {
     folderId: import.meta.env.VITE_DEV_FOLDER_ID ?? undefined,
     applicationId: import.meta.env.VITE_DEV_APPLICATION_ID ?? undefined,
     chatId: import.meta.env.VITE_DEV_CHAT_ID ?? undefined,
+    publicView: import.meta.env.VITE_DEV_PUBLIC_ROUTE
+      ? { key: 'dev', route: import.meta.env.VITE_DEV_PUBLIC_ROUTE, params: {} }
+      : undefined,
   };
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+// The platform hands it over as is, so it is checked before anything trusts it.
+export function toPublicView(value: unknown): PublicView | null {
+  if (!isRecord(value) || typeof value.key !== 'string' || typeof value.route !== 'string') return null;
+  const params: Record<string, string> = {};
+  if (isRecord(value.params)) {
+    for (const [name, param] of Object.entries(value.params)) {
+      if (typeof param === 'string') params[name] = param;
+    }
+  }
+  return { key: value.key, route: value.route, params };
 }
 
 // Offline demo: every service answers with invented data and nothing leaves the
@@ -66,6 +98,7 @@ export interface AppConfig {
   token: string | null;
   syncEnabled: boolean;
   storageKey: string;
+  publicView: PublicView | null;
 }
 
 export function getConfig(): AppConfig {
@@ -88,5 +121,6 @@ export function getConfig(): AppConfig {
     token,
     syncEnabled: Boolean(apiBaseUrl && token),
     storageKey: `miniapp_data_${miniAppId}`,
+    publicView: toPublicView(w.publicView ?? u.publicView ?? e.publicView),
   };
 }

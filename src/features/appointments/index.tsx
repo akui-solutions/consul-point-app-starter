@@ -12,9 +12,11 @@ import { ActivityHistory } from './components/ActivityHistory';
 import { AppointmentForm } from './components/AppointmentForm';
 import { AppointmentList } from './components/AppointmentList';
 import { AssistantRequest } from './components/AssistantRequest';
+import { PublicRequests } from './components/PublicRequests';
 import { Notice, type NoticeContent } from './components/Notice';
 import { useAppointments } from './hooks/useAppointments';
 import { useAssistantRequest } from './hooks/useAssistantRequest';
+import { usePublicRequests } from './hooks/usePublicRequests';
 import { useContacts } from './hooks/useContacts';
 import { useSessionUser } from './hooks/useSessionUser';
 import { useTranslation } from './i18n';
@@ -34,7 +36,8 @@ interface AppointmentsProps {
   config: AppConfig;
 }
 
-type FormTarget = { appointment: AppointmentRecord | null; reviewing?: boolean } | null;
+// `reviewing`: what the agent detected. `fromLink`: a request from the public link.
+type FormTarget = { appointment: AppointmentRecord | null; reviewing?: boolean; fromLink?: boolean } | null;
 
 export function Appointments({ config }: AppointmentsProps) {
   const t = useTranslation();
@@ -58,6 +61,7 @@ export function Appointments({ config }: AppointmentsProps) {
   );
   // Only next to a conversation: the agent links what it detects to the chat.
   const assistant = useAssistantRequest(hasContext ? config.chatId : null);
+  const linkRequests = usePublicRequests(hasContext);
   const [form, setForm] = useState<FormTarget>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [historyFor, setHistoryFor] = useState<Appointment | null>(null);
@@ -107,16 +111,26 @@ export function Appointments({ config }: AppointmentsProps) {
       await assistant.reload();
     });
 
+  // Whatever is done with a request from the link, it leaves the requests:
+  // read them again whatever happened, so the block is current.
+  const handleRequestStatus = (request: Appointment, status: AppointmentStatus) =>
+    void runOnCard(request, () => agenda.setStatus(request, status)).finally(() => void linkRequests.reload());
+
   const handleSubmit = async (draft: AppointmentDraft) => {
     // Once reviewed, the request is a booking in the agenda: it leaves the
     // request card. Read it again whatever happened, so the card is current.
     const reviewing = Boolean(form?.reviewing);
+    const fromLink = Boolean(form?.fromLink);
+    const refresh = () => {
+      if (reviewing) void assistant.reload();
+      if (fromLink) void linkRequests.reload();
+    };
     try {
       if (form?.appointment) await agenda.update(form.appointment, draft);
       else await agenda.create(draft);
-      if (reviewing) void assistant.reload();
+      refresh();
     } catch (error) {
-      if (reviewing) void assistant.reload();
+      refresh();
       // The form can fix a field the model rejected (422) or a value the user
       // may not use (403). Nothing typed fixes the rest: close it and say why.
       const failure = classifySaveError(error);
@@ -209,6 +223,21 @@ export function Appointments({ config }: AppointmentsProps) {
           onDiscard={handleDiscard}
         />
       ) : null}
+
+      <PublicRequests
+        requests={linkRequests.requests}
+        count={linkRequests.count}
+        failed={linkRequests.state === 'error'}
+        hasMore={linkRequests.hasMore}
+        busyId={busyId}
+        onConfirm={(request) => handleRequestStatus(request, 'confirmed')}
+        onReview={(request) => setForm({ appointment: request, fromLink: true })}
+        onReject={(request) => handleRequestStatus(request, 'cancelled')}
+        onRetry={() => void linkRequests.reload()}
+        onLoadMore={() =>
+          void linkRequests.loadMore().catch(() => setNotice({ tone: 'error', message: t.notice.loadMoreError }))
+        }
+      />
 
       {nothingBooked ? (
         <EmptyState
