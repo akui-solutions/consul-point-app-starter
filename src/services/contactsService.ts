@@ -1,11 +1,14 @@
 import { IS_MOCK } from '@/config';
 import { ApiError, apiCall } from './api';
-import { mockFetchContacts } from './mockApi';
+import { mockCreateContact, mockFetchContacts } from './mockApi';
+import { requestContactCreation, type ContactPrefill, type CreateContactResult } from './parentSync';
 
 export interface Contact {
   id: string;
   name: string;
   email: string | null;
+  // The listing says whether the contact has a photo: only then is it downloaded.
+  hasImage: boolean;
 }
 
 export interface ContactsResult {
@@ -19,6 +22,7 @@ interface RawContact {
   firstName?: unknown;
   lastName?: unknown;
   identities?: { type?: unknown; value?: unknown }[] | null;
+  image?: unknown;
 }
 
 interface Paginated<T> {
@@ -37,7 +41,12 @@ export function toContact(raw: RawContact): Contact | null {
   const name = [text(raw.firstName), text(raw.lastName)].filter(Boolean).join(' ');
   if (!id || !name) return null;
   const email = raw.identities?.find((identity) => identity?.type === 'EMAIL');
-  return { id, name, email: text(email?.value) || null };
+  return {
+    id,
+    name,
+    email: text(email?.value) || null,
+    hasImage: typeof raw.image === 'object' && raw.image !== null,
+  };
 }
 
 async function fetchRawContacts(): Promise<RawContact[]> {
@@ -64,4 +73,23 @@ export async function fetchContacts(): Promise<ContactsResult> {
     if (error instanceof ApiError && error.status === 403) return { available: false, contacts: [] };
     throw error;
   }
+}
+
+// The platform's form asks for a first and a last name: the first word goes in
+// the first one and the rest in the second, which the user can still correct
+// in the form before saving.
+export function toPrefill(name: string): ContactPrefill {
+  const [firstName, ...rest] = name.trim().split(/\s+/).filter(Boolean);
+  const prefill: ContactPrefill = {};
+  if (firstName) prefill.firstName = firstName;
+  if (rest.length > 0) prefill.lastName = rest.join(' ');
+  return prefill;
+}
+
+// The app does not write contacts itself: it asks the platform to open its own
+// "new contact" form, which saves with the user's permissions. In the offline
+// demo the form is played by the mock, which saves it as if the user had.
+export function createContact(name: string): Promise<CreateContactResult> {
+  const prefill = toPrefill(name);
+  return IS_MOCK ? mockCreateContact(prefill) : requestContactCreation(prefill);
 }

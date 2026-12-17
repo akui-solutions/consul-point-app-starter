@@ -1,4 +1,5 @@
 import { useLocale } from '@/i18n';
+import type { Contact } from '@/services/contactsService';
 import { useTranslation } from '../i18n';
 import type { Appointment, AppointmentStatus, DayGroup } from '../types';
 import { dayOffsetFromToday, formatDay } from '../utils/dates';
@@ -8,6 +9,8 @@ interface AppointmentListProps {
   groups: DayGroup[];
   now: Date;
   busyId: string | null;
+  // Contacts by id: a card whose contact is not here shows the initials.
+  contactsById: Map<string, Contact>;
   canInsert: boolean;
   onStatusChange: (appointment: Appointment, status: AppointmentStatus) => void;
   onEdit: (appointment: Appointment) => void;
@@ -17,7 +20,7 @@ interface AppointmentListProps {
   onHistory: (appointment: Appointment) => void;
 }
 
-export function AppointmentList({ groups, now, busyId, ...cardHandlers }: AppointmentListProps) {
+export function AppointmentList({ groups, now, busyId, contactsById, ...cardHandlers }: AppointmentListProps) {
   const t = useTranslation();
   const locale = useLocale();
   const relative: Record<number, string> = { [-1]: t.day.yesterday, 0: t.day.today, 1: t.day.tomorrow };
@@ -42,6 +45,7 @@ export function AppointmentList({ groups, now, busyId, ...cardHandlers }: Appoin
                   isFirst={index === 0}
                   isLast={index === group.appointments.length - 1}
                   busy={busyId === appointment._id}
+                  contact={appointment.contactId ? contactsById.get(appointment.contactId) : undefined}
                   {...cardHandlers}
                 />
               ))}

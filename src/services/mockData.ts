@@ -6,15 +6,35 @@ interface MockContact {
   firstName: string;
   lastName: string;
   email: string;
+  // Some demo people have a photo, drawn by the mock as an invented figure.
+  hasImage?: boolean;
 }
 
 export const mockContacts: MockContact[] = [
-  { id: 'contact-01', firstName: 'Lucía', lastName: 'Paredes Soto', email: 'lucia.paredes@example.com' },
+  {
+    id: 'contact-01',
+    firstName: 'Lucía',
+    lastName: 'Paredes Soto',
+    email: 'lucia.paredes@example.com',
+    hasImage: true,
+  },
   { id: 'contact-02', firstName: 'Mateo', lastName: 'Rivas León', email: 'mateo.rivas@example.com' },
-  { id: 'contact-03', firstName: 'Valentina', lastName: 'Ortega Ruiz', email: 'valentina.ortega@example.com' },
+  {
+    id: 'contact-03',
+    firstName: 'Valentina',
+    lastName: 'Ortega Ruiz',
+    email: 'valentina.ortega@example.com',
+    hasImage: true,
+  },
   { id: 'contact-04', firstName: 'Julián', lastName: 'Cárdenas Mora', email: 'julian.cardenas@example.com' },
   { id: 'contact-05', firstName: 'Renata', lastName: 'Salinas Vega', email: 'renata.salinas@example.com' },
-  { id: 'contact-06', firstName: 'Tomás', lastName: 'Herrera Díaz', email: 'tomas.herrera@example.com' },
+  {
+    id: 'contact-06',
+    firstName: 'Tomás',
+    lastName: 'Herrera Díaz',
+    email: 'tomas.herrera@example.com',
+    hasImage: true,
+  },
   { id: 'contact-07', firstName: 'Camila', lastName: 'Núñez Prado', email: 'camila.nunez@example.com' },
   { id: 'contact-08', firstName: 'Emilio', lastName: 'Fuentes Lara', email: 'emilio.fuentes@example.com' },
 ];

@@ -174,6 +174,36 @@ describe('Appointments', () => {
     expect(text[2]).toMatch(/^Marta Gil Serrano booked the appointment/);
   });
 
+  it("shows each contact's photo, and the initials of whoever has none", async () => {
+    const row = await renderAgenda();
+    // Avatars are decorative: the name is written next to them.
+    const article = screen.getByText('Valentina Ortega Ruiz').closest('article') as HTMLElement;
+    await vi.waitFor(() => expect(article.querySelector('img')?.getAttribute('src')).toMatch(/^data:image\/svg/), SLOW);
+    expect(row.getByText('Valentina Ortega Ruiz')).toBeTruthy();
+
+    const withoutPhoto = screen.getByText('Camila Núñez Prado').closest('article') as HTMLElement;
+    expect(withoutPhoto.querySelector('img')).toBeNull();
+    expect(within(withoutPhoto).getByText('CN').getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('creates the detected person as a contact and links the booking to it', async () => {
+    await renderAgenda({ chatId: 'demo-chat' });
+    const request = within(await screen.findByRole('region', { name: /detected by the agent/ }, SLOW));
+    await userEvent.click(request.getByRole('button', { name: 'Review and book' }));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Create contact "Daniela Soler Ibáñez"' }, SLOW));
+    expect(await screen.findByText('"Daniela Soler Ibáñez" was created in Contacts.', {}, SLOW)).toBeTruthy();
+    expect(screen.getByText('Linked to a contact')).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Time'), '10:30');
+    await userEvent.click(screen.getByRole('button', { name: 'Book appointment' }));
+
+    const booked = within(
+      (await screen.findByText('Daniela Soler Ibáñez', { selector: 'h3' }, SLOW)).closest('article') as HTMLElement
+    );
+    await userEvent.click(booked.getByRole('button', { name: /More actions/ }));
+    expect(screen.getByRole('menuitem', { name: 'View contact' })).toBeTruthy();
+  });
+
   it('asks before deleting', async () => {
     const row = await renderAgenda();
 

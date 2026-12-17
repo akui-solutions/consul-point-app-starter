@@ -104,6 +104,16 @@ export const appointmentsEn: AppointmentsTranslations = {
     contactLinked: 'Linked to a contact',
     contactSuggestions: 'Matching contacts',
     contactsUnavailable: 'This application has no access to contacts. Type the person’s name.',
+    createContact: {
+      action: (name: string) => `Create contact "${name}"`,
+      pending: 'Fill in the Contacts form…',
+      created: (name: string) => `"${name}" was created in Contacts.`,
+      forbidden: 'You don’t have permission to create contacts. You can still book with just the name.',
+      busy: 'A contact form is already open. Close it and try again.',
+      invalid: 'Contacts did not accept this name. Create it in Contacts, then search for it here.',
+      unsupported:
+        'The Contacts form can’t be opened from here. Create the contact in Contacts, then search for it here.',
+    },
     date: 'Date',
     time: 'Time',
     duration: 'Duration',

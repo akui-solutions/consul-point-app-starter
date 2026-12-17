@@ -1,5 +1,6 @@
 import { XIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import type { Contact } from '@/services/contactsService';
 import { useTranslation } from '../i18n';
 import { DURATION_OPTIONS, type AppointmentDraft, type AppointmentRecord, type ContactsState } from '../types';
 import { assistantMarks } from '../utils/assistant';
@@ -15,6 +16,7 @@ interface AppointmentFormProps {
   // Booking what the agent detected: whoever reviews it books it.
   reviewing?: boolean;
   contacts: ContactsState;
+  onContactCreated: (contact: Contact) => void;
   // Fields the form does not show but a new appointment carries.
   defaults: Pick<AppointmentDraft, 'createdById' | 'createdByName' | 'chatId'>;
   onSubmit: (draft: AppointmentDraft) => Promise<void>;
@@ -49,6 +51,7 @@ export function AppointmentForm({
   appointment,
   reviewing = false,
   contacts,
+  onContactCreated,
   defaults,
   onSubmit,
   onClose,
@@ -150,6 +153,7 @@ export function AppointmentForm({
           name={contactName}
           contactId={contactId}
           contacts={contacts}
+          onContactCreated={onContactCreated}
           error={showErrors && nameMissing ? t.form.required : rejected('contactName') ? t.form.rejected : null}
           onChange={(value) => {
             setContactName(value.name);

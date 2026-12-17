@@ -50,7 +50,12 @@ export function Appointments({ config }: AppointmentsProps) {
   const agenda = useAppointments(hasContext, scope, statusFilter, {
     onHistoryError: () => setNotice({ tone: 'info', message: t.notice.historyError }),
   });
-  const contacts = useContacts(hasContext);
+  const { contacts, addContact } = useContacts(hasContext);
+  // Each card finds its contact here, for the photo.
+  const contactsById = useMemo(
+    () => new Map(contacts.contacts.map((contact) => [contact.id, contact])),
+    [contacts.contacts]
+  );
   // Only next to a conversation: the agent links what it detects to the chat.
   const assistant = useAssistantRequest(hasContext ? config.chatId : null);
   const [form, setForm] = useState<FormTarget>(null);
@@ -217,6 +222,7 @@ export function Appointments({ config }: AppointmentsProps) {
             groups={groups}
             now={now}
             busyId={busyId}
+            contactsById={contactsById}
             canInsert={Boolean(config.chatId)}
             onStatusChange={handleStatusChange}
             onEdit={(appointment) => setForm({ appointment })}
@@ -259,6 +265,7 @@ export function Appointments({ config }: AppointmentsProps) {
           appointment={form.appointment}
           reviewing={form.reviewing}
           contacts={contacts}
+          onContactCreated={addContact}
           defaults={{
             createdById: user?.id ?? undefined,
             createdByName: user?.name ?? undefined,

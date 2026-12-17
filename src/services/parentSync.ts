@@ -40,6 +40,82 @@ export function openExternalUrl(url: string): void {
   post({ type: 'OPEN_URL', url });
 }
 
+// ── Creating a contact through the platform's own form ─────────────────────
+
+export interface ContactPrefill {
+  firstName?: string;
+  lastName?: string;
+  /** E.164. */
+  phone?: string;
+  email?: string;
+}
+
+export interface CreatedContact {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+}
+
+export type CreateContactResult =
+  | { status: 'created'; contact: CreatedContact }
+  | { status: 'cancelled' }
+  | { status: 'rejected'; reason: 'invalid' | 'forbidden' | 'busy' }
+  // Outside the platform, or a platform that predates CREATE_CONTACT (it never answers).
+  | { status: 'unsupported' };
+
+// The platform answers "opened" right away; after that the user takes as long as they need.
+const CREATE_CONTACT_ACK_TIMEOUT_MS = 2000;
+const REJECT_REASONS = ['invalid', 'forbidden', 'busy'] as const;
+let createRequestSeq = 0;
+
+const optionalText = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() ? value.trim() : null;
+
+function readCreatedContact(raw: unknown): CreatedContact | null {
+  const contact = raw as Record<string, unknown> | null;
+  if (!contact || typeof contact.id !== 'string' || !contact.id || typeof contact.name !== 'string') return null;
+  return { id: contact.id, name: contact.name, phone: optionalText(contact.phone), email: optionalText(contact.email) };
+}
+
+// Asks the platform to open its "new contact" form over the app, prefilled. The
+// app only reads contacts: the platform creates it with the user's own
+// permissions, if they save it. Every answer is matched by the request id.
+export function requestContactCreation(prefill: ContactPrefill): Promise<CreateContactResult> {
+  if (!isEmbedded()) return Promise.resolve({ status: 'unsupported' });
+  createRequestSeq += 1;
+  const requestId = `contact-${Date.now().toString(36)}-${createRequestSeq}`;
+
+  return new Promise((resolve) => {
+    const finish = (result: CreateContactResult) => {
+      window.removeEventListener('message', onMessage);
+      clearTimeout(timer);
+      resolve(result);
+    };
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window.parent) return;
+      const msg = event.data as Record<string, unknown> | null;
+      if (msg?.source !== 'aku-parent' || msg.type !== 'CREATE_CONTACT_RESULT' || msg.requestId !== requestId) return;
+      if (msg.status === 'opened') {
+        clearTimeout(timer);
+        return;
+      }
+      if (msg.status === 'cancelled') return finish({ status: 'cancelled' });
+      if (msg.status === 'rejected') {
+        const reason = REJECT_REASONS.find((known) => known === msg.reason) ?? 'invalid';
+        return finish({ status: 'rejected', reason });
+      }
+      if (msg.status === 'created') {
+        const contact = readCreatedContact(msg.contact);
+        finish(contact ? { status: 'created', contact } : { status: 'rejected', reason: 'invalid' });
+      }
+    };
+    const timer = setTimeout(() => finish({ status: 'unsupported' }), CREATE_CONTACT_ACK_TIMEOUT_MS);
+    window.addEventListener('message', onMessage);
+    post({ type: 'CREATE_CONTACT', requestId, prefill });
+  });
+}
+
 export const parentSync = {
   // Opens a page of the platform. Only the paths it allows are followed.
   navigate: (path: string): void => post({ type: 'NAVIGATE', path }),
