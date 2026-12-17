@@ -29,6 +29,8 @@ interface MockAppointmentSeed {
   status: 'pending' | 'confirmed' | 'cancelled';
   reason: Text;
   notes?: Text;
+  // The agent filled in the reason from the conversation.
+  reasonByAgent?: boolean;
 }
 
 const seeds: MockAppointmentSeed[] = [
@@ -72,6 +74,7 @@ const seeds: MockAppointmentSeed[] = [
     contact: 2,
     status: 'pending',
     reason: { es: 'Asesoría inicial', en: 'Initial advice session' },
+    reasonByAgent: true,
     notes: { es: 'Prefiere videollamada.', en: 'Prefers a video call.' },
   },
   {
@@ -124,10 +127,43 @@ function isoInstant(offset: number): string {
   return d.toISOString();
 }
 
+// The conversation `yarn dev:mock` opens the app next to (VITE_DEV_CHAT_ID).
+export const MOCK_CHAT_ID = 'demo-chat';
+
+// What the platform writes in `assistantMeta` when the agent fills a field.
+function agentMark(minutesAgo: number) {
+  return {
+    chatId: MOCK_CHAT_ID,
+    promptTemplateId: 'demo-agent',
+    at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+  };
+}
+
+// A booking the agent detected in the demo conversation and nobody has
+// reviewed yet: no time, status or start, and a person who is not in Contacts.
+function buildAgentRequest(lang: 'es' | 'en'): Record<string, unknown> {
+  const mark = agentMark(25);
+  return {
+    _id: `assistant-demo-model-${MOCK_CHAT_ID}`,
+    _rev: '1-demo',
+    requestChatId: MOCK_CHAT_ID,
+    contactName: 'Daniela Soler Ibáñez',
+    date: isoDay(2),
+    durationMinutes: 45,
+    reason: lang === 'en' ? 'Quote for a renovation' : 'Presupuesto de una reforma',
+    tenantId: 'demo-org',
+    createdAt: mark.at,
+    assistantMeta: {
+      createdByAssistant: true,
+      fields: { contactName: mark, date: mark, durationMinutes: mark, reason: mark },
+    },
+  };
+}
+
 // Dates are relative to today so the demo always has past, present and future.
 export function buildMockAppointments(language: string): Record<string, unknown>[] {
   const lang = language === 'en' ? 'en' : 'es';
-  return seeds.map((seed, index) => {
+  const booked = seeds.map((seed, index) => {
     const contact = mockContacts[seed.contact];
     return {
       _id: `appointment-${index + 1}`,
@@ -148,6 +184,8 @@ export function buildMockAppointments(language: string): Record<string, unknown>
       tenantId: 'demo-org',
       createdAt: isoInstant(Math.min(seed.dayOffset, 0) - 7),
       ...(seed.status !== 'pending' ? { updatedAt: isoInstant(Math.min(seed.dayOffset, 0) - 1) } : {}),
+      ...(seed.reasonByAgent ? { assistantMeta: { fields: { reason: agentMark(90) } } } : {}),
     };
   });
+  return [...booked, buildAgentRequest(lang)];
 }

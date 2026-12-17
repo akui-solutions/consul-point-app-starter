@@ -50,6 +50,31 @@ function checkData(data: object): Record<string, unknown> {
   return structuredClone(clean);
 }
 
+interface AgentMeta {
+  createdByAssistant?: boolean;
+  fields?: Record<string, unknown>;
+  released?: Record<string, string>;
+}
+
+// Like the API: changing a value the agent wrote takes its mark away and
+// records the field as released; sending the same value keeps the mark.
+function releaseAgentFields(stored: AnyDoc, sent: Record<string, unknown>): { assistantMeta?: AgentMeta } {
+  const meta = stored.assistantMeta as AgentMeta | undefined;
+  if (!meta?.fields) return {};
+  const changed = Object.keys(meta.fields).filter(
+    (field) => field in sent && JSON.stringify(sent[field]) !== JSON.stringify(stored[field])
+  );
+  if (changed.length === 0) return {};
+  const now = new Date().toISOString();
+  return {
+    assistantMeta: {
+      ...meta,
+      fields: Object.fromEntries(Object.entries(meta.fields).filter(([field]) => !changed.includes(field))),
+      released: { ...meta.released, ...Object.fromEntries(changed.map((field) => [field, now])) },
+    },
+  };
+}
+
 // Same rules as the API: a record without the field never matches, not even `ne`.
 function matches(doc: AnyDoc, { field, op, value }: Condition): boolean {
   const stored = doc[field];
@@ -140,8 +165,15 @@ export const mockModelApi: ModelApi = {
     if (index === -1) return fail(notFound(docId));
     if (store[index]._rev !== rev) return fail(conflict());
     return withCheckedData(data, (clean) => {
-      // Like the API, what is sent is laid over the stored record.
-      const updated: AnyDoc = { ...store[index], ...clean, _rev: nextRev(rev), updatedAt: new Date().toISOString() };
+      // Like the API, what is sent is laid over the stored record, and a field
+      // the agent wrote that a person changes is theirs from then on.
+      const updated: AnyDoc = {
+        ...store[index],
+        ...clean,
+        ...releaseAgentFields(store[index], clean),
+        _rev: nextRev(rev),
+        updatedAt: new Date().toISOString(),
+      };
       store[index] = updated;
       return delay(structuredClone(updated) as unknown as T);
     });

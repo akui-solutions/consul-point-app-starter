@@ -11,9 +11,11 @@ import { useState } from 'react';
 import { useLocale } from '@/i18n';
 import { useTranslation } from '../i18n';
 import type { Appointment, AppointmentStatus } from '../types';
+import { assistantMarks, lastMark, type AssistantField } from '../utils/assistant';
 import { buildCalendarLink } from '../utils/calendarLink';
 import { formatTime } from '../utils/dates';
 import { ActionMenu, type MenuAction } from './ActionMenu';
+import { AssistantMark } from './AssistantMark';
 import { StatusBadge } from './StatusBadge';
 
 interface AppointmentCardProps {
@@ -57,6 +59,10 @@ export function AppointmentCard({
   const cancelled = appointment.status === 'cancelled';
   const calendarLink = buildCalendarLink(appointment, t.calendarTitle(appointment.contactName));
   const summary = [appointment.reason, t.duration(appointment.durationMinutes)].filter(Boolean).join(' · ');
+  // The values the agent filled in that nobody has changed since.
+  const marks = assistantMarks(appointment);
+  const markedAt = lastMark(marks);
+  const markedFields = (Object.keys(marks) as AssistantField[]).map((field) => t.assistant.fieldNames[field]);
 
   const actions: MenuAction[] = [];
   if (canInsert) {
@@ -148,6 +154,11 @@ export function AppointmentCard({
           </h3>
           <p className="text-sm text-ink-soft">{summary}</p>
           {appointment.notes ? <p className="mt-1 text-[0.8125rem] text-ink-soft">{appointment.notes}</p> : null}
+          {markedAt ? (
+            <p className="mt-1">
+              <AssistantMark at={markedAt} fields={markedFields} />
+            </p>
+          ) : null}
           <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-ink-faint">
             <StatusBadge status={appointment.status} />
             {appointment.createdByName ? <span>{t.createdBy(appointment.createdByName)}</span> : null}

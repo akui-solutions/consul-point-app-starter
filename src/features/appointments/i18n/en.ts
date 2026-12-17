@@ -46,6 +46,17 @@ export const appointmentsEn: AppointmentsTranslations = {
   loadMore: 'Show more appointments',
   loadingMore: 'Loading…',
   moreThan: (count: string) => `more than ${count}`,
+  assistant: {
+    detectedAt: (time: string) => `Detected by the agent · ${time}`,
+    fieldLabels: { contactName: 'Contact', date: 'Date', time: 'Time', durationMinutes: 'Duration', reason: 'Reason' },
+    fieldNames: { contactName: 'name', date: 'date', time: 'time', durationMinutes: 'duration', reason: 'reason' },
+    requestTitle: 'Appointment detected by the agent in this conversation',
+    requestHint: 'Review and complete it so it enters the agenda.',
+    missing: 'Missing',
+    review: 'Review and book',
+    discard: 'Discard',
+    discardQuestion: 'Discard this detected appointment?',
+  },
   emptyAgenda: {
     title: 'No appointments yet',
     description: 'Once you book the first appointment, it will show up here grouped by day.',
@@ -65,6 +76,7 @@ export const appointmentsEn: AppointmentsTranslations = {
   },
   form: {
     createTitle: 'New appointment',
+    reviewTitle: 'Review the detected appointment',
     editTitle: 'Edit appointment',
     contact: 'Contact',
     contactPlaceholder: 'Person’s name',

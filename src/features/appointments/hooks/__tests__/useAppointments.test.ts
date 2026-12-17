@@ -173,6 +173,42 @@ describe('useAppointments: saving', () => {
     expect(bodyOf(puts()[0]).data.notes).toBeNull();
   });
 
+  it('books a record the agent created without sending assistantMeta, with a status and a start', async () => {
+    const { result } = await renderLoaded();
+    const request = {
+      _id: 'assistant-m1-chat-1',
+      _rev: '1-a',
+      requestChatId: 'chat-1',
+      contactName: 'Daniela Soler Ibáñez',
+      date: '2099-12-22',
+      durationMinutes: 45,
+      assistantMeta: {
+        createdByAssistant: true,
+        fields: { date: { chatId: 'chat-1', promptTemplateId: 'p1', at: '2099-12-01T10:00:00.000Z' } },
+      },
+    };
+    writes = [json(200, { ...request, _rev: '2-b', time: '09:15', status: 'pending' })];
+
+    await act(() =>
+      result.current.update(request, {
+        contactName: 'Daniela Soler Ibáñez',
+        date: '2099-12-22',
+        time: '09:15',
+        durationMinutes: 45,
+        status: 'pending',
+      })
+    );
+
+    const { data } = bodyOf(puts()[0]);
+    expect(data).not.toHaveProperty('assistantMeta');
+    expect(data).toMatchObject({
+      requestChatId: 'chat-1',
+      time: '09:15',
+      status: 'pending',
+      startsAt: startsAtOf({ date: '2099-12-22', time: '09:15' }),
+    });
+  });
+
   it('takes a record out of the list when it no longer matches the status filter', async () => {
     const { result } = await renderLoaded('upcoming', 'pending');
     writes = [json(200, { ...stored, _rev: '2-b', status: 'confirmed' })];

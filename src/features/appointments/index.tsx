@@ -10,8 +10,10 @@ import { isEmbedded, parentSync } from '@/services/parentSync';
 import { AgendaToolbar } from './components/AgendaToolbar';
 import { AppointmentForm } from './components/AppointmentForm';
 import { AppointmentList } from './components/AppointmentList';
+import { AssistantRequest } from './components/AssistantRequest';
 import { Notice, type NoticeContent } from './components/Notice';
 import { useAppointments } from './hooks/useAppointments';
+import { useAssistantRequest } from './hooks/useAssistantRequest';
 import { useContacts } from './hooks/useContacts';
 import { useSessionUser } from './hooks/useSessionUser';
 import { useTranslation } from './i18n';
@@ -19,6 +21,7 @@ import {
   type AgendaScope,
   type Appointment,
   type AppointmentDraft,
+  type AppointmentRecord,
   type AppointmentStatus,
   type StatusFilterValue,
 } from './types';
@@ -30,7 +33,7 @@ interface AppointmentsProps {
   config: AppConfig;
 }
 
-type FormTarget = { appointment: Appointment | null } | null;
+type FormTarget = { appointment: AppointmentRecord | null; reviewing?: boolean } | null;
 
 export function Appointments({ config }: AppointmentsProps) {
   const t = useTranslation();
@@ -43,6 +46,8 @@ export function Appointments({ config }: AppointmentsProps) {
   const { user } = useSessionUser(hasContext);
   const agenda = useAppointments(hasContext, scope, statusFilter);
   const contacts = useContacts(hasContext);
+  // Only next to a conversation: the agent links what it detects to the chat.
+  const assistant = useAssistantRequest(hasContext ? config.chatId : null);
   const [form, setForm] = useState<FormTarget>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<NoticeContent | null>(null);
@@ -69,7 +74,7 @@ export function Appointments({ config }: AppointmentsProps) {
   const reportFailure = (error: unknown) =>
     setNotice({ tone: 'error', message: failureMessages[classifySaveError(error)] });
 
-  const runOnCard = async (appointment: Appointment, action: () => Promise<void>) => {
+  const runOnCard = async (appointment: AppointmentRecord, action: () => Promise<void>) => {
     setBusyId(appointment._id ?? null);
     try {
       await action();
@@ -85,11 +90,24 @@ export function Appointments({ config }: AppointmentsProps) {
 
   const handleDelete = (appointment: Appointment) => void runOnCard(appointment, () => agenda.remove(appointment));
 
+  // Discarding what the agent detected deletes its record: the next thing it
+  // detects in this conversation starts a new one.
+  const handleDiscard = (request: AppointmentRecord) =>
+    void runOnCard(request, async () => {
+      await agenda.remove(request);
+      await assistant.reload();
+    });
+
   const handleSubmit = async (draft: AppointmentDraft) => {
+    // Once reviewed, the request is a booking in the agenda: it leaves the
+    // request card. Read it again whatever happened, so the card is current.
+    const reviewing = Boolean(form?.reviewing);
     try {
       if (form?.appointment) await agenda.update(form.appointment, draft);
       else await agenda.create(draft);
+      if (reviewing) void assistant.reload();
     } catch (error) {
+      if (reviewing) void assistant.reload();
       // The form can fix a field the model rejected (422) or a value the user
       // may not use (403). Nothing typed fixes the rest: close it and say why.
       const failure = classifySaveError(error);
@@ -174,6 +192,15 @@ export function Appointments({ config }: AppointmentsProps) {
     <div className="flex flex-col gap-4">
       {toolbar}
 
+      {assistant.request ? (
+        <AssistantRequest
+          request={assistant.request}
+          busy={busyId !== null && busyId === assistant.request._id}
+          onReview={(request) => setForm({ appointment: request, reviewing: true })}
+          onDiscard={handleDiscard}
+        />
+      ) : null}
+
       {nothingBooked ? (
         <EmptyState
           icon={<CalendarBlankIcon size={32} />}
@@ -225,6 +252,7 @@ export function Appointments({ config }: AppointmentsProps) {
         <AppointmentForm
           key={form.appointment?._id ?? 'new'}
           appointment={form.appointment}
+          reviewing={form.reviewing}
           contacts={contacts}
           defaults={{
             createdById: user?.id ?? undefined,
