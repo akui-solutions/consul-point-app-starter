@@ -72,6 +72,8 @@ It also works with `pnpm`. Requires Node.js 20 or later.
 | Shows who did what to each appointment, and when | Writing and reading the platform activity log, without personal data | `src/services/activityLog.ts`, `components/ActivityHistory.tsx`   |
 | Suggests contacts while booking                  | Reading the organization's data with a permission                    | `src/services/contactsService.ts`                                 |
 | Books even without that permission               | Treating "no permission" as an unavailable feature, not an error     | `hooks/useContacts.ts`, `components/ContactPicker.tsx`            |
+| Creates a contact from a name that is not one    | Asking the platform to open its own form, and waiting for the answer | `requestContactCreation` in `parentSync.ts`, `ContactPicker.tsx`  |
+| Shows each contact's photo, or the initials      | Downloading images with the session, once per contact                | `src/services/contactImagesService.ts`, `ContactAvatar.tsx`       |
 | Keeps working past half an hour                  | Renewing the session without reloading                               | `src/services/api.ts`, `src/services/sessionRefresh.ts`           |
 | Inserts the confirmation into the message        | Writing in the open conversation                                     | `src/services/parentSync.ts`, `features/appointments/index.tsx`   |
 | Opens the contact's page                         | Navigating to a screen of the platform                               | `src/services/parentSync.ts`                                      |
@@ -114,7 +116,9 @@ src/
 3. In the **Models** tab, create the `appointment` model with the settings and the schema in
    [`MODELS.md`](MODELS.md).
 4. In the **Permissions** tab, grant read access to **Contacts**. This is optional: without it
-   the app works the same, and the person's name is typed by hand.
+   the app works the same, the person's name is typed by hand and no photos are shown. The app
+   never writes contacts: "Crear contacto" opens the platform's own form, which saves with the
+   permissions of the person using it.
 5. Open the app from the applications menu or from the side panel of a conversation.
 
 Each step is covered in detail in the
@@ -183,6 +187,18 @@ The base already follows them. Keep them in mind as you change it:
   see it, a `403` with `MINI_APP_RECORD_ACCESS_DENIED` that the values are not the user's, and a
   `422` names the rejected fields in `errors[]`. The server's message is in English and never
   shown.
+- **Contacts are created by the platform, not by the app.** A mini app cannot write to
+  Contacts directly: `requestContactCreation` sends `CREATE_CONTACT` with the typed name and
+  matches every answer by its `requestId`. `opened` comes right away and then the app waits as
+  long as the user needs; with no answer in 2 seconds the platform cannot open the form, and the
+  app says to create the contact in Contacts. A refusal (`forbidden`, `busy`, `invalid`) is told
+  to the user, and a cancelled form says nothing.
+- **Photos are downloaded, never linked.** An `<img src>` cannot send the session, so
+  `contactImagesService` fetches `/contacts/:id/image` with `sessionFetch` and shows a blob URL.
+  Only contacts whose listing has an `image` are asked for, each once per session, sharing a
+  download in progress. Initials are shown first and stay when there is no image (`204`, `403`,
+  `404`, or a type that is not an image); a network failure is not remembered, so a later screen
+  can try again.
 - **Pack resources are looked up, not stored.** If the app came with folders, micro-agents or
   data schemas from its catalog pack, `findPackResource(type, packResourceId?)` in
   `src/services/packResources.ts` returns their current id, asked once per session. When it
