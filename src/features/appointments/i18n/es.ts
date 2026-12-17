@@ -109,6 +109,16 @@ export const appointmentsEs = {
     contactLinked: 'Vinculada a un contacto',
     contactSuggestions: 'Contactos que coinciden',
     contactsUnavailable: 'Esta aplicación no tiene acceso a los contactos. Escribe el nombre de la persona.',
+    createContact: {
+      action: (name: string) => `Crear contacto "${name}"`,
+      pending: 'Completa el formulario de Contactos…',
+      created: (name: string) => `Se ha creado "${name}" en Contactos.`,
+      forbidden: 'No tienes permiso para crear contactos. Puedes reservar la cita solo con el nombre.',
+      busy: 'Ya hay un formulario de contacto abierto. Ciérralo y vuelve a intentarlo.',
+      invalid: 'Contactos no ha aceptado este nombre. Créalo desde Contactos y búscalo aquí.',
+      unsupported:
+        'Desde aquí no se puede abrir el formulario de Contactos. Crea el contacto en Contactos y búscalo aquí.',
+    },
     date: 'Fecha',
     time: 'Hora',
     duration: 'Duración',

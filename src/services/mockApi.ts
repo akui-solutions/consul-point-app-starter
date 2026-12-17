@@ -1,6 +1,7 @@
 import { getConfig } from '@/config';
 import { buildMockActivity, buildMockAppointments, mockContacts, mockUserName } from './mockData';
 import type { ActivityEntry, ActivityInput, ActivityPage } from './activityLog';
+import type { ContactPrefill, CreateContactResult } from './parentSync';
 import { MODEL_ERROR, ModelApiError } from './modelErrors';
 // Types only: modelApi.ts imports this file, so importing values from it here
 // would make a cycle that breaks whenever this file happens to load first.
@@ -21,6 +22,9 @@ function getStore(modelName: string): AnyDoc[] {
 
 let activity: ActivityEntry[] | null = null;
 
+// Contacts "saved" through the demo's stand-in for the platform's form.
+const createdContacts: { id: string; firstName: string; lastName: string }[] = [];
+
 function getActivity(): ActivityEntry[] {
   activity ??= buildMockActivity(getConfig().language) as unknown as ActivityEntry[];
   return activity;
@@ -30,6 +34,7 @@ function getActivity(): ActivityEntry[] {
 export function resetMockStores(): void {
   stores.clear();
   activity = null;
+  createdContacts.length = 0;
 }
 
 const delay = <T>(value: T, ms = 350): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), ms));
@@ -200,14 +205,43 @@ export const mockModelApi: ModelApi = {
 
 export function mockFetchContacts() {
   return delay(
-    mockContacts.map((contact) => ({
-      id: contact.id,
-      firstName: contact.firstName,
-      lastName: contact.lastName,
-      identities: [{ type: 'EMAIL', value: contact.email }],
-    })),
+    [
+      ...mockContacts.map((contact) => ({
+        id: contact.id,
+        firstName: contact.firstName,
+        lastName: contact.lastName,
+        identities: [{ type: 'EMAIL', value: contact.email }],
+        image: contact.hasImage ? { id: `image-${contact.id}`, name: 'photo', ext: 'png', source: 'CONTACT' } : null,
+      })),
+      ...createdContacts.map((contact) => ({ ...contact, identities: [], image: null })),
+    ],
     400
   );
+}
+
+// Plays the platform's "new contact" form: the demo user saves it as prefilled.
+export function mockCreateContact(prefill: ContactPrefill): Promise<CreateContactResult> {
+  const firstName = prefill.firstName ?? '';
+  const lastName = prefill.lastName ?? '';
+  const id = `contact-new-${createdContacts.length + 1}`;
+  createdContacts.push({ id, firstName, lastName });
+  const name = [firstName, lastName].filter(Boolean).join(' ');
+  return delay({ status: 'created', contact: { id, name, phone: null, email: null } }, 700);
+}
+
+const PORTRAIT_TONES = ['#7c9a92', '#a38b6d', '#8a84a8', '#6f8fae', '#b07c7c'];
+
+// An invented figure for the demo people that have a photo. Never real photos.
+export function mockFetchContactImage(id: string): Promise<string | null> {
+  const contact = mockContacts.find((candidate) => candidate.id === id);
+  if (!contact?.hasImage) return delay(null, 300);
+  const tone = PORTRAIT_TONES[mockContacts.indexOf(contact) % PORTRAIT_TONES.length];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <rect width="96" height="96" fill="${tone}"/>
+  <circle cx="48" cy="38" r="17" fill="#ffffffcc"/>
+  <path d="M16 96 C16 68 80 68 80 96 Z" fill="#ffffffcc"/>
+</svg>`;
+  return delay(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, 300);
 }
 
 // In-memory stand-in for the activity log. Like the platform, it stamps who

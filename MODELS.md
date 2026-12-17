@@ -24,7 +24,7 @@ An appointment booked for a contact: when it is, how long it lasts and what stat
 | Field             | Type               | Required | Notes                                                                                                 |
 | ----------------- | ------------------ | -------- | ----------------------------------------------------------------------------------------------------- |
 | `contactName`     | string             | Yes      | The person's name, as shown in the agenda                                                             |
-| `contactId`       | string \| null     | No       | The contact's id, when it was picked from the contacts list                                           |
+| `contactId`       | string \| null     | No       | The contact's id, when it was picked from the contacts list or created from the form                  |
 | `date`            | string             | Yes      | Day, as `YYYY-MM-DD`                                                                                  |
 | `time`            | string             | Yes      | Local time, as 24-hour `HH:mm`                                                                        |
 | `startsAt`        | string (date-time) | No       | When it starts, as a UTC instant. Written by the app from `date` and `time`                           |
@@ -66,7 +66,7 @@ schema and the app never sends them back: `toData` in `src/services/modelApi.ts`
     },
     "contactId": {
       "title": "Contacto vinculado",
-      "description": "Id of the contact in Contacts, when the person was picked from the list",
+      "description": "Id of the contact in Contacts, when the person was picked from the list or created from the form",
       "type": ["string", "null"]
     },
     "date": {

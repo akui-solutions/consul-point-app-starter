@@ -10,6 +10,7 @@ import {
 } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { useLocale } from '@/i18n';
+import type { Contact } from '@/services/contactsService';
 import { useTranslation } from '../i18n';
 import type { Appointment, AppointmentStatus } from '../types';
 import { assistantMarks, lastMark, type AssistantField } from '../utils/assistant';
@@ -17,6 +18,7 @@ import { buildCalendarLink } from '../utils/calendarLink';
 import { formatTime } from '../utils/dates';
 import { ActionMenu, type MenuAction } from './ActionMenu';
 import { AssistantMark } from './AssistantMark';
+import { ContactAvatar } from './ContactAvatar';
 import { StatusBadge } from './StatusBadge';
 
 interface AppointmentCardProps {
@@ -25,6 +27,8 @@ interface AppointmentCardProps {
   isFirst: boolean;
   isLast: boolean;
   busy: boolean;
+  // The linked contact, while it is still in Contacts: its photo goes next to the name.
+  contact: Contact | undefined;
   canInsert: boolean;
   onStatusChange: (appointment: Appointment, status: AppointmentStatus) => void;
   onEdit: (appointment: Appointment) => void;
@@ -48,6 +52,7 @@ export function AppointmentCard({
   isFirst,
   isLast,
   busy,
+  contact,
   canInsert,
   onStatusChange,
   onEdit,
@@ -153,6 +158,11 @@ export function AppointmentCard({
       </div>
 
       <div className="-ml-1 mb-1 flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 rounded-lg px-3 py-2 transition-colors duration-150 group-hover:bg-paper">
+        <ContactAvatar
+          contact={contact}
+          name={appointment.contactName}
+          className={`mt-0.5 ${cancelled ? 'opacity-50 grayscale' : ''}`}
+        />
         <div className="flex min-w-0 flex-1 basis-32 flex-col py-0.5">
           <h3
             className={`break-words text-[0.9375rem] font-medium ${
