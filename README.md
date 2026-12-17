@@ -66,6 +66,8 @@ It also works with `pnpm`. Requires Node.js 20 or later.
 | Opens in the user's language and theme          | Reading the context the platform hands over                      | `src/config/index.ts`, `src/App.tsx`                            |
 | Records who booked each appointment             | Getting the user's verified identity                             | `src/services/session.ts`                                       |
 | Saves, edits and deletes appointments           | Keeping records of its own in a data model                       | `src/services/modelApi.ts`, `MODELS.md`                         |
+| Lists upcoming and past days, page by page      | Asking the platform for filtered, sorted pages of records        | `hooks/useAppointments.ts`                                      |
+| Counts the appointments of each status          | Counting records without reading them                            | `hooks/useAppointments.ts`, `components/AgendaToolbar.tsx`      |
 | Suggests contacts while booking                 | Reading the organization's data with a permission                | `src/services/contactsService.ts`                               |
 | Books even without that permission              | Treating "no permission" as an unavailable feature, not an error | `hooks/useContacts.ts`, `components/ContactPicker.tsx`          |
 | Keeps working past half an hour                 | Renewing the session without reloading                           | `src/services/api.ts`, `src/services/sessionRefresh.ts`         |
@@ -159,6 +161,11 @@ The base already follows them. Keep them in mind as you change it:
 - **An edit is a change, not a copy.** `saveChange` applies the user's change to the latest
   version of the record; if someone else saved first, it reads the record again and reapplies
   only what the user changed. Clearing a field sends `null`: a field left out keeps its value.
+- **The platform filters, sorts and counts.** A list in a given order is a `query` with `where`
+  and `sort`, read a page at a time: a page shorter than the limit is the last one, even though
+  a bookmark comes back (`isLastPage`). `sort` takes one field, so the agenda stores when each
+  appointment starts in a single UTC field, `startsAt`, written on every save. Counts use
+  `count`, which stops at 10,000: with `capped` it shows "more than 10,000", never the number.
 - **Failures are told apart by `code`, never by status or message.** `MODEL_ERROR` lists the
   codes. The two `409`s mean different things: `MINI_APP_RECORD_CONFLICT` is someone saving
   first; `MODEL_SCHEMA_UNUSABLE` is a broken model declaration, which is never retried and whose
