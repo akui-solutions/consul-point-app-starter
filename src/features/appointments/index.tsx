@@ -6,13 +6,12 @@ import { LoadingState } from '@/components/LoadingState';
 import { NoContextState } from '@/components/NoContextState';
 import { IS_MOCK, type AppConfig } from '@/config';
 import { useLocale } from '@/i18n';
-import { isConflict, isModelSchemaUnusable } from '@/services/modelApi';
 import { isEmbedded, parentSync } from '@/services/parentSync';
 import { AgendaToolbar } from './components/AgendaToolbar';
 import { AppointmentForm } from './components/AppointmentForm';
 import { AppointmentList } from './components/AppointmentList';
 import { Notice, type NoticeContent } from './components/Notice';
-import { toDraft, useAppointments } from './hooks/useAppointments';
+import { useAppointments } from './hooks/useAppointments';
 import { useContacts } from './hooks/useContacts';
 import { useSessionUser } from './hooks/useSessionUser';
 import { useTranslation } from './i18n';
@@ -26,6 +25,7 @@ import {
 } from './types';
 import { buildConfirmationText } from './utils/confirmationText';
 import { groupByDay, isPast } from './utils/dates';
+import { classifySaveError, type SaveFailure } from './utils/saveErrors';
 
 interface AppointmentsProps {
   config: AppConfig;
@@ -77,13 +77,18 @@ export function Appointments({ config }: AppointmentsProps) {
     [inScope, statusFilter, scope, now]
   );
 
-  const failureMessage = (error: unknown) => {
-    if (isConflict(error)) return t.notice.conflict;
-    if (isModelSchemaUnusable(error)) return t.notice.configError;
-    return t.notice.actionError;
+  // One text per reason, chosen by the error's code: never the server's message.
+  const failureMessages: Record<SaveFailure, string> = {
+    conflict: t.notice.conflict,
+    accessDenied: t.notice.accessDenied,
+    notFound: t.notice.notFound,
+    invalid: t.notice.invalid,
+    configError: t.notice.configError,
+    unknown: t.notice.actionError,
   };
 
-  const reportFailure = (error: unknown) => setNotice({ tone: 'error', message: failureMessage(error) });
+  const reportFailure = (error: unknown) =>
+    setNotice({ tone: 'error', message: failureMessages[classifySaveError(error)] });
 
   const runOnCard = async (appointment: Appointment, action: () => Promise<void>) => {
     setBusyId(appointment._id ?? null);
@@ -97,7 +102,7 @@ export function Appointments({ config }: AppointmentsProps) {
   };
 
   const handleStatusChange = (appointment: Appointment, status: AppointmentStatus) =>
-    void runOnCard(appointment, () => agenda.update(appointment, { ...toDraft(appointment), status }));
+    void runOnCard(appointment, () => agenda.setStatus(appointment, status));
 
   const handleDelete = (appointment: Appointment) => void runOnCard(appointment, () => agenda.remove(appointment));
 
@@ -106,9 +111,10 @@ export function Appointments({ config }: AppointmentsProps) {
       if (form?.appointment) await agenda.update(form.appointment, draft);
       else await agenda.create(draft);
     } catch (error) {
-      // Neither a stale copy nor a broken app model is saved by retrying: close
-      // the form and say why.
-      if (isConflict(error) || isModelSchemaUnusable(error)) {
+      // The form can fix a field the model rejected (422) or a value the user
+      // may not use (403). Nothing typed fixes the rest: close it and say why.
+      const failure = classifySaveError(error);
+      if (failure === 'conflict' || failure === 'notFound' || failure === 'configError') {
         setForm(null);
         reportFailure(error);
         return;

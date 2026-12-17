@@ -72,7 +72,8 @@ It also works with `pnpm`. Requires Node.js 20 or later.
 | Inserts the confirmation into the message       | Writing in the open conversation                                 | `src/services/parentSync.ts`, `features/appointments/index.tsx` |
 | Opens the contact's page                        | Navigating to a screen of the platform                           | `src/services/parentSync.ts`                                    |
 | Adds the appointment to an external calendar    | Opening a link in a new tab                                      | `components/AppointmentCard.tsx`                                |
-| Warns when someone else changed the appointment | Handling simultaneous edits                                      | `hooks/useAppointments.ts`                                      |
+| Keeps your change when someone else saved first | Reapplying a change on the latest version of a record            | `hooks/useAppointments.ts`, `saveChange` in `modelApi.ts`       |
+| Says why a change was not saved                 | One message per error code, and the rejected fields in the form  | `utils/saveErrors.ts`, `components/AppointmentForm.tsx`         |
 | Never leaves the screen blank                   | Loading, empty, error, session-ended and no-context states       | `src/components/`                                               |
 
 Paths starting with `hooks/` and `components/` are inside `src/features/appointments/`.
@@ -106,7 +107,8 @@ src/
 
 1. Run `yarn package`. It writes `consul-point-app-starter.zip`, with `index.html` at its root.
 2. In ConsulPoint, create an app of type **Extension** and upload the file as its first version.
-3. In the **Models** tab, create the `appointment` model with the schema in [`MODELS.md`](MODELS.md).
+3. In the **Models** tab, create the `appointment` model with the settings and the schema in
+   [`MODELS.md`](MODELS.md).
 4. In the **Permissions** tab, grant read access to **Contacts**. This is optional: without it
    the app works the same, and the person's name is typed by hand.
 5. Open the app from the applications menu or from the side panel of a conversation.
@@ -150,10 +152,20 @@ The base already follows them. Keep them in mind as you change it:
 - **No header or reload button of its own.** The platform already shows the app's name and the
   reload action.
 - **Every visible text exists in Spanish and English**, in the `i18n/` files.
-- **A `409` is not always a stale copy.** `isConflict` covers someone else saving first;
-  `isModelSchemaUnusable` covers a data model of the app with a broken schema. That one is a
-  configuration problem: say the change could not be saved, do not retry and do not show the
-  details to the user.
+- **Records go back without the keys the server owns.** A record is read with `_id`, `_rev`,
+  `tenantId`, `createdAt`, `updatedAt` and sometimes `assistantMeta` or `publicOrigin`.
+  `modelApi` sends it through `toData`, which removes them: a strict model rejects a record
+  sent back with `createdAt` or `updatedAt` (422).
+- **An edit is a change, not a copy.** `saveChange` applies the user's change to the latest
+  version of the record; if someone else saved first, it reads the record again and reapplies
+  only what the user changed. Clearing a field sends `null`: a field left out keeps its value.
+- **Failures are told apart by `code`, never by status or message.** `MODEL_ERROR` lists the
+  codes. The two `409`s mean different things: `MINI_APP_RECORD_CONFLICT` is someone saving
+  first; `MODEL_SCHEMA_UNUSABLE` is a broken model declaration, which is never retried and whose
+  details are not shown to the user. A `404` means the record is gone or the user may no longer
+  see it, a `403` with `MINI_APP_RECORD_ACCESS_DENIED` that the values are not the user's, and a
+  `422` names the rejected fields in `errors[]`. The server's message is in English and never
+  shown.
 - **Pack resources are looked up, not stored.** If the app came with folders, micro-agents or
   data schemas from its catalog pack, `findPackResource(type, packResourceId?)` in
   `src/services/packResources.ts` returns their current id, asked once per session. When it

@@ -4,7 +4,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "miniAppContract": 2,
+  "miniAppContract": 3,
   "scripts": {
     "dev": "vite",
     "dev:mock": "VITE_DEV_MOCK=true VITE_DEV_CHAT_ID=demo-chat vite",

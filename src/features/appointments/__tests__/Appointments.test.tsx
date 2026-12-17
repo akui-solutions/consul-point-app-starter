@@ -13,6 +13,15 @@ vi.mock('@/config', async (original) => ({
   IS_MOCK: true,
 }));
 
+// jsdom has no modal dialogs.
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.open = false;
+  this.dispatchEvent(new Event('close'));
+};
+
 afterEach(() => {
   cleanup();
   resetMockStores();
@@ -77,6 +86,21 @@ describe('Appointments', () => {
 
     // Outside the platform there is no composer: the text is shown instead.
     expect(await screen.findByText(/Hi Valentina, we booked your appointment/)).toBeTruthy();
+  });
+
+  it('edits an appointment that came with the keys the server adds', async () => {
+    const row = await renderAgenda();
+
+    await userEvent.click(row.getByRole('button', { name: /More actions/ }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit appointment' }));
+    const time = screen.getByLabelText('Time');
+    await userEvent.clear(time);
+    await userEvent.type(time, '12:45');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    // The demo store answers 422 to a record sent back with createdAt or
+    // updatedAt, as a strict model does.
+    expect(await row.findByText('12:45 PM', {}, SLOW)).toBeTruthy();
   });
 
   it('asks before deleting', async () => {

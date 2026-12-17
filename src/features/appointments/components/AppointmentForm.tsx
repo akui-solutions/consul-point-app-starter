@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from '../i18n';
 import { DURATION_OPTIONS, type Appointment, type AppointmentDraft, type ContactsState } from '../types';
 import { nextSlot } from '../utils/dates';
+import { classifySaveError, invalidFields } from '../utils/saveErrors';
 import { ContactPicker } from './ContactPicker';
 
 interface AppointmentFormProps {
@@ -16,10 +17,28 @@ interface AppointmentFormProps {
 }
 
 const FIELD =
-  'min-h-11 rounded-lg border border-line-strong bg-bg px-3 text-[0.9375rem] text-ink placeholder:text-ink-faint';
+  'min-h-11 rounded-lg border border-line-strong bg-bg px-3 text-[0.9375rem] text-ink placeholder:text-ink-faint aria-[invalid=true]:border-error';
 const LABEL = 'text-sm font-medium text-ink';
 
-const optional = (value: string): string | undefined => value.trim() || undefined;
+// The fields of the form the server can name in a 422.
+const FORM_FIELDS = ['contactName', 'date', 'time', 'durationMinutes', 'reason', 'notes'] as const;
+type FormField = (typeof FORM_FIELDS)[number];
+
+type SaveProblem = { kind: 'invalid'; fields: FormField[] } | { kind: 'accessDenied' } | { kind: 'other' };
+
+function toSaveProblem(error: unknown): SaveProblem {
+  switch (classifySaveError(error)) {
+    case 'invalid':
+      return {
+        kind: 'invalid',
+        fields: invalidFields(error).filter((field): field is FormField => FORM_FIELDS.includes(field as FormField)),
+      };
+    case 'accessDenied':
+      return { kind: 'accessDenied' };
+    default:
+      return { kind: 'other' };
+  }
+}
 
 export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onClose }: AppointmentFormProps) {
   const t = useTranslation();
@@ -28,7 +47,7 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
   const fieldId = useId();
 
   const [contactName, setContactName] = useState(appointment?.contactName ?? '');
-  const [contactId, setContactId] = useState(appointment?.contactId);
+  const [contactId, setContactId] = useState(appointment?.contactId ?? undefined);
   const [slot] = useState(() => nextSlot(new Date()));
   const [date, setDate] = useState(appointment?.date ?? slot.date);
   const [time, setTime] = useState(appointment?.time ?? slot.time);
@@ -37,7 +56,7 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
   const [notes, setNotes] = useState(appointment?.notes ?? '');
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [problem, setProblem] = useState<SaveProblem | null>(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -46,6 +65,11 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
 
   const nameMissing = !contactName.trim();
   const invalid = nameMissing || !date || !time;
+  const rejected = (field: FormField) => problem?.kind === 'invalid' && problem.fields.includes(field);
+
+  // A blank optional field is left out of a new appointment. On an edit it is
+  // sent as null, which clears it: a field left out keeps its stored value.
+  const optional = (value: string): string | null | undefined => value.trim() || (appointment ? null : undefined);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -54,7 +78,7 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
       return;
     }
     setSaving(true);
-    setSaveFailed(false);
+    setProblem(null);
     try {
       // Empty optional fields are left out: the data model rejects blank extras.
       await onSubmit({
@@ -66,7 +90,7 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
             }
           : defaults),
         contactName: contactName.trim(),
-        contactId,
+        contactId: contactId ?? (appointment ? null : undefined),
         date,
         time,
         durationMinutes,
@@ -75,8 +99,8 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
         notes: optional(notes),
       });
       onClose();
-    } catch {
-      setSaveFailed(true);
+    } catch (error) {
+      setProblem(toSaveProblem(error));
       setSaving(false);
     }
   };
@@ -107,7 +131,7 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
           name={contactName}
           contactId={contactId}
           contacts={contacts}
-          error={showErrors && nameMissing ? t.form.required : null}
+          error={showErrors && nameMissing ? t.form.required : rejected('contactName') ? t.form.rejected : null}
           onChange={(value) => {
             setContactName(value.name);
             setContactId(value.contactId);
@@ -124,7 +148,7 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
               type="date"
               required
               value={date}
-              aria-invalid={showErrors && !date}
+              aria-invalid={(showErrors && !date) || rejected('date')}
               onChange={(event) => setDate(event.target.value)}
               className={FIELD}
             />
@@ -138,7 +162,7 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
               type="time"
               required
               value={time}
-              aria-invalid={showErrors && !time}
+              aria-invalid={(showErrors && !time) || rejected('time')}
               onChange={(event) => setTime(event.target.value)}
               className={FIELD}
             />
@@ -146,6 +170,8 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
         </div>
         {showErrors && (!date || !time) ? (
           <p className="-mt-2 text-xs font-semibold text-error">{t.form.required}</p>
+        ) : rejected('date') || rejected('time') ? (
+          <p className="-mt-2 text-xs font-semibold text-error">{t.form.rejected}</p>
         ) : null}
 
         <div className="flex flex-col gap-1.5">
@@ -155,6 +181,7 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
           <select
             id={`${fieldId}-duration`}
             value={durationMinutes}
+            aria-invalid={rejected('durationMinutes')}
             onChange={(event) => setDurationMinutes(Number(event.target.value))}
             className={`${FIELD} cursor-pointer`}
           >
@@ -175,6 +202,7 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
             type="text"
             maxLength={120}
             value={reason}
+            aria-invalid={rejected('reason')}
             placeholder={t.form.reasonPlaceholder}
             onChange={(event) => setReason(event.target.value)}
             className={FIELD}
@@ -190,15 +218,22 @@ export function AppointmentForm({ appointment, contacts, defaults, onSubmit, onC
             rows={3}
             maxLength={500}
             value={notes}
+            aria-invalid={rejected('notes')}
             placeholder={t.form.notesPlaceholder}
             onChange={(event) => setNotes(event.target.value)}
             className={`${FIELD} py-2`}
           />
         </div>
 
-        {saveFailed ? (
+        {problem ? (
           <p role="alert" className="rounded-lg bg-error-surface px-3 py-2 text-sm font-semibold text-error">
-            {t.form.saveError}
+            {problem.kind === 'accessDenied'
+              ? t.form.accessDenied
+              : problem.kind === 'invalid'
+                ? problem.fields.length > 0
+                  ? t.form.invalidFields
+                  : t.form.invalid
+                : t.form.saveError}
           </p>
         ) : null}
 

@@ -109,6 +109,12 @@ function isoDay(offset: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+function isoInstant(offset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return d.toISOString();
+}
+
 // Dates are relative to today so the demo always has past, present and future.
 export function buildMockAppointments(language: string): Record<string, unknown>[] {
   const lang = language === 'en' ? 'en' : 'es';
@@ -127,6 +133,11 @@ export function buildMockAppointments(language: string): Record<string, unknown>
       ...(seed.notes ? { notes: seed.notes[lang] } : {}),
       createdById: 'demo-user',
       createdByName: mockUserName(language),
+      // Keys the platform adds to every record. The app reads them and never
+      // sends them back (toData in modelApi.ts).
+      tenantId: 'demo-org',
+      createdAt: isoInstant(Math.min(seed.dayOffset, 0) - 7),
+      ...(seed.status !== 'pending' ? { updatedAt: isoInstant(Math.min(seed.dayOffset, 0) - 1) } : {}),
     };
   });
 }
