@@ -187,6 +187,9 @@ export const appointmentsEs = {
       another: 'Pedir otra cita',
     },
     errors: {
+      limit: (minutes: number) =>
+        `Has hecho demasiados intentos. Vuelve a intentarlo en ${minutes === 1 ? '1 minuto' : `${minutes} minutos`}.`,
+      tooLarge: 'La solicitud es demasiado larga. Acorta los datos e inténtalo de nuevo.',
       rejected: 'Revisa los datos e inténtalo de nuevo.',
       config: 'No se ha podido enviar por un problema de configuración. Avisa a quien te compartió el enlace.',
       send: 'No se ha podido enviar la solicitud. Inténtalo de nuevo en unos minutos.',

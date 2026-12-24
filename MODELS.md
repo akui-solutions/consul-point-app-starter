@@ -241,10 +241,14 @@ the Panel Admin, in the app's **Public views** section, with this declaration:
   request: clearing it would only hide that request.
 - `returnFields` is what the platform answers after creating the record: here, the day and time
   shown in the confirmation. Never the id or the rest of the record.
+- To let visitors follow their request, add `"trackingFields": ["date", "time", "status"]` to the
+  `create` entry: they are the fields they can look up later, with their current value. Then show
+  the address from `trackingUrl` in the confirmation (see the README).
 - The view has no `read` or `count`: a visitor cannot see the agenda.
 - Each organization turns the view on and creates its links in **Settings → Applications → the
-  app → Public views**. A view starts turned off. Changing its `permissions` or `linkFields` in
-  a new version turns it off again everywhere, so change them only when needed.
+  app → Public views**. A view starts turned off. Changing its `permissions`
+  (`returnFields` and `trackingFields` included) or `linkFields` in a new version turns it off
+  again everywhere, so change them only when needed.
 - To give every request from a link a fixed value (a branch, a campaign), add a property to the
   schema and declare it in `linkFields`, for example
   `"linkFields": [{ "key": "campaign", "label": "Campaign" }]`. Each link then fills it in and
