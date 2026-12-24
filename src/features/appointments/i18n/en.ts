@@ -182,6 +182,9 @@ export const appointmentsEn: AppointmentsTranslations = {
       another: 'Request another appointment',
     },
     errors: {
+      limit: (minutes: number) =>
+        `You have tried too many times. Try again in ${minutes === 1 ? '1 minute' : `${minutes} minutes`}.`,
+      tooLarge: 'The request is too long. Shorten the details and try again.',
       rejected: 'Check the details and try again.',
       config: 'It could not be sent because of a configuration problem. Let whoever shared the link know.',
       send: 'The request could not be sent. Try again in a few minutes.',

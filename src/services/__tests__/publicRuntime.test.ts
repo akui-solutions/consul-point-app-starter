@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModelApiError } from '../modelApi';
-import { isLinkUnavailable, isRejectedData, publicRuntime } from '../publicRuntime';
+import {
+  isLinkUnavailable,
+  isRateLimited,
+  isRejectedData,
+  isTooLarge,
+  PUBLIC_ERROR,
+  publicRuntime,
+  trackingUrl,
+} from '../publicRuntime';
 import { getSessionUser } from '../session';
 import { stubWindow } from './windowStub';
 
@@ -73,6 +81,39 @@ describe('publicRuntime', () => {
     expect(isRejectedData(rejected)).toBe(true);
     expect((rejected as ModelApiError).errors).toEqual([{ field: '/date', message: 'bad' }]);
     expect(isLinkUnavailable(new ModelApiError(403, 'Forbidden', null, []))).toBe(false);
+  });
+
+  it('says how long to wait over a limit, and the size allowed', async () => {
+    openAs({ publicView: { key: 'booking', route: '/public/booking' } });
+    fetchMock
+      .mockResolvedValueOnce(
+        json(429, { code: PUBLIC_ERROR.SUBMIT_LIMIT, message: 'Too many', retryAfterSeconds: 540 })
+      )
+      .mockResolvedValueOnce(new Response('{}', { status: 429, headers: { 'Retry-After': '30' } }))
+      .mockResolvedValueOnce(json(413, { code: PUBLIC_ERROR.TOO_LARGE, message: 'Too large', maxBytes: 65536 }));
+
+    const send = () => publicRuntime.create('appointment', {}).catch((caught: unknown) => caught);
+    const limited = await send();
+    const fromHeader = await send();
+    const large = await send();
+
+    expect(isRateLimited(limited)).toBe(true);
+    expect(limited).toMatchObject({ code: PUBLIC_ERROR.SUBMIT_LIMIT, retryAfterSeconds: 540 });
+    expect(fromHeader).toMatchObject({ code: null, retryAfterSeconds: 30 });
+    expect(isTooLarge(large)).toBe(true);
+    expect(large).toMatchObject({ maxBytes: 65536, retryAfterSeconds: null });
+  });
+});
+
+describe('trackingUrl', () => {
+  it('builds the address only when the view has tracking and there is a code', () => {
+    const view = { key: 'booking', route: '/public/booking', params: {} };
+    openAs({ publicView: { ...view, trackingUrlBase: 'https://app.example/v/s' } });
+    expect(trackingUrl('a.b/c')).toBe('https://app.example/v/s/a.b%2Fc');
+    expect(trackingUrl(undefined)).toBeNull();
+
+    openAs({ publicView: view });
+    expect(trackingUrl('a.b')).toBeNull();
   });
 });
 

@@ -17,6 +17,14 @@ describe('toPublicView', () => {
     expect(toPublicView({ key: 'booking', route: '/public/booking' })?.params).toEqual({});
   });
 
+  it('keeps the tracking address only when it is text', () => {
+    const view = { key: 'booking', route: '/public/booking' };
+    expect(toPublicView({ ...view, trackingUrlBase: 'https://app.example/v/s' })?.trackingUrlBase).toBe(
+      'https://app.example/v/s'
+    );
+    expect(toPublicView({ ...view, trackingUrlBase: 7 })).not.toHaveProperty('trackingUrlBase');
+  });
+
   it('is null outside a public view or when the value is malformed', () => {
     expect(toPublicView(undefined)).toBeNull();
     expect(toPublicView('booking')).toBeNull();

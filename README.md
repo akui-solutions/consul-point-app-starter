@@ -92,15 +92,22 @@ An app installed from the Store can offer screens to people without an account, 
 form. The organization turns each one on and shares links to it; whoever opens a link sees only
 that screen, full size, with no ConsulPoint around it.
 
-- **How the app knows.** The context then carries `publicView` (`{ key, route, params }`), read
-  by `getConfig()` as `config.publicView`. `App.tsx` shows the screen of `publicView.route`
-  instead of the agenda. `params` comes from the link's address: use it to preselect something,
-  never to decide what is read or written.
+- **How the app knows.** The context then carries `publicView`
+  (`{ key, route, params, trackingUrlBase }`), read by `getConfig()` as
+  `config.publicView`. `App.tsx` shows the screen of `publicView.route` instead of the agenda.
+  `params` comes from the link's address: use it to preselect something, never to decide what is
+  read or written.
 - **What it can do.** Only what the view declares (see [`MODELS.md`](MODELS.md)): it calls
   `publicRuntime` (`/mini-app-public-runtime/...`), never `modelApi`, and there is no user, so
   `getSessionUser` returns no one without asking.
 - **The session.** It lasts 30 minutes and is renewed as in the platform, by `sessionFetch`. A
   `404` means the link no longer works: say so and do not retry.
+- **Limits.** Each visitor has a number of submissions and reads, and every attempt counts, even
+  a refused one. A `429` says how long to wait (`isRateLimited`, `retryAfterSeconds`): block the
+  action until then and keep what was typed. A `413` (`isTooLarge`) means it is too long.
+- **Tracking (optional, not used here).** If the view declares `trackingFields`, `create` also
+  answers `_trackingCode`: show `trackingUrl(code)` as text to copy, and the visitor can follow
+  their request on a ConsulPoint page.
 - **No platform around it.** There is no conversation, no ConsulPoint page to open and no way
   to open other windows: `parentSync` and `openExternalUrl` do nothing useful there.
 - **What a visitor sends waits for a person.** A request arrives without a status (a visitor

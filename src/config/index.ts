@@ -7,6 +7,8 @@ export interface PublicView {
   // From the link's address, set by the visitor: use them to preselect, never
   // to decide what can be read or written.
   params: Record<string, string>;
+  // Where a visitor follows what they sent: trackingUrl() in publicRuntime.ts.
+  trackingUrlBase?: string;
 }
 
 interface MiniAppParams {
@@ -74,7 +76,14 @@ export function toPublicView(value: unknown): PublicView | null {
       if (typeof param === 'string') params[name] = param;
     }
   }
-  return { key: value.key, route: value.route, params };
+  return {
+    key: value.key,
+    route: value.route,
+    params,
+    ...(typeof value.trackingUrlBase === 'string' && value.trackingUrlBase
+      ? { trackingUrlBase: value.trackingUrlBase }
+      : {}),
+  };
 }
 
 // Offline demo: every service answers with invented data and nothing leaves the

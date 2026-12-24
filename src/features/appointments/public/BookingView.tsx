@@ -4,13 +4,17 @@ import { EmptyState } from '@/components/EmptyState';
 import { useLocale } from '@/i18n';
 import { isSessionExpired } from '@/services/api';
 import { MODEL_ERROR, ModelApiError } from '@/services/modelApi';
-import { isLinkUnavailable, isRejectedData, publicRuntime } from '@/services/publicRuntime';
+import { isLinkUnavailable, isRateLimited, isRejectedData, isTooLarge, publicRuntime } from '@/services/publicRuntime';
+import { useWait } from '../hooks/useWait';
 import { useTranslation } from '../i18n';
 import { APPOINTMENT_MODEL, type BookingRequest } from '../types';
 import { formatDay, formatTime, nextSlot, startOf } from '../utils/dates';
 
 // Every request lasts the same: whoever confirms it can change it from the agenda.
 const REQUEST_DURATION_MINUTES = 30;
+
+// When a limit does not say how long to wait.
+const DEFAULT_WAIT_SECONDS = 60;
 
 const FIELD =
   'min-h-11 w-full rounded-lg border bg-bg px-3 text-[0.9375rem] text-ink placeholder:text-ink-faint aria-[invalid=true]:border-error';
@@ -43,6 +47,8 @@ export function BookingView() {
   const [showErrors, setShowErrors] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [blockedUntil, setBlockedUntil] = useState<number | null>(null);
+  const waitMinutes = useWait(blockedUntil);
   const [outcome, setOutcome] = useState<Outcome>(null);
 
   // The result replaces the form: focus moves to it so it is announced.
@@ -56,6 +62,8 @@ export function BookingView() {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    // Every attempt counts against the visitor's limit, even a refused one.
+    if (sending || waitMinutes > 0) return;
     if (nameMissing || whenMissing || inPast) {
       setShowErrors(true);
       return;
@@ -78,6 +86,9 @@ export function BookingView() {
     } catch (error) {
       if (isLinkUnavailable(error)) setOutcome({ kind: 'unavailable' });
       else if (isSessionExpired(error)) setOutcome({ kind: 'expired' });
+      else if (isRateLimited(error))
+        setBlockedUntil(Date.now() + (error.retryAfterSeconds ?? DEFAULT_WAIT_SECONDS) * 1000);
+      else if (isTooLarge(error)) setSendError(t.booking.errors.tooLarge);
       else if (isRejectedData(error)) setSendError(t.booking.errors.rejected);
       else if (isSchemaUnusable(error)) setSendError(t.booking.errors.config);
       else setSendError(t.booking.errors.send);
@@ -122,6 +133,7 @@ export function BookingView() {
     );
   }
 
+  const alert = waitMinutes > 0 ? t.booking.errors.limit(waitMinutes) : sendError;
   const whenError = whenMissing ? t.form.required : inPast ? t.booking.dateInPast : null;
 
   return (
@@ -214,13 +226,17 @@ export function BookingView() {
           />
         </div>
 
-        {sendError ? (
+        {alert ? (
           <p role="alert" className="rounded-lg bg-error-surface px-3 py-2 text-sm font-semibold text-error">
-            {sendError}
+            {alert}
           </p>
         ) : null}
 
-        <button type="submit" disabled={sending} className={`${PRIMARY_BUTTON} w-full sm:w-auto sm:self-start`}>
+        <button
+          type="submit"
+          disabled={sending || waitMinutes > 0}
+          className={`${PRIMARY_BUTTON} w-full sm:w-auto sm:self-start`}
+        >
           {sending ? t.booking.sending : t.booking.submit}
         </button>
       </form>
